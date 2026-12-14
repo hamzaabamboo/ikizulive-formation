@@ -22,3 +22,4 @@ pipeline/checkpoints/
 *.tsbuildinfo
 web/public/sample/
 web/public/mediapipe/
+anti-slop/
