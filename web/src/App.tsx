@@ -125,7 +125,17 @@ export function App() {
 
       {source.loadError && (
         <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-2 text-xs text-fg">
-          <span className="min-w-0 truncate">{source.loadError}</span>
+          <span className="min-w-0">{source.loadError}</span>
+          {source.videoSource.kind === "youtube" && (
+            <a
+              href={`https://www.youtube.com/watch?v=${source.videoSource.id}&t=${Math.floor(playback.currentTime)}s`}
+              target="_blank"
+              rel="noreferrer"
+              className="ml-auto shrink-0 text-accent underline"
+            >
+              Open on YouTube
+            </a>
+          )}
           <button
             type="button"
             onClick={() => source.setLoadError(null)}

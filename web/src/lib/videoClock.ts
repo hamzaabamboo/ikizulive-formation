@@ -19,6 +19,14 @@ export interface VideoClock {
   destroy: () => void;
 }
 
+const YT_ERROR_MESSAGES: Record<number, string> = {
+  2: "YouTube rejected the video id.",
+  5: "YouTube stopped playback inside this embedded player. Open the video on YouTube, or load a local .mp4 from the ⋯ menu.",
+  100: "This video was removed or made private on YouTube.",
+  101: "The owner does not allow this video to play outside YouTube.",
+  150: "The owner does not allow this video to play outside YouTube.",
+};
+
 interface YTPlayer {
   playVideo: () => void;
   pauseVideo: () => void;
@@ -30,6 +38,7 @@ interface YTPlayer {
   mute: () => void;
   unMute: () => void;
   destroy: () => void;
+  unloadModule?: (module: string) => void;
 }
 
 interface YTPlayerOptions {
@@ -126,11 +135,15 @@ export async function createYouTubeClock({
         modestbranding: 1,
         iv_load_policy: 3,
         fs: 0,
+        cc_load_policy: 0,
         start: Math.floor(startSeconds),
         origin: window.location.origin,
       },
       events: {
-        onReady: () => resolve(),
+        onReady: () => {
+          player?.unloadModule?.("captions");
+          resolve();
+        },
         onStateChange: ({ data }) => {
           if (wantPaused && (data === YT_STATE_PLAYING || data === YT_STATE_BUFFERING)) {
             if (data === YT_STATE_PLAYING) player?.pauseVideo();
@@ -143,7 +156,7 @@ export async function createYouTubeClock({
           handlers.onPlayingChange(data === YT_STATE_PLAYING || data === YT_STATE_BUFFERING);
         },
         onError: ({ data }) => {
-          const message = `YouTube player error ${data}`;
+          const message = YT_ERROR_MESSAGES[data] ?? `YouTube player error ${data}.`;
           handlers.onError(message);
           reject(new Error(message));
         },
