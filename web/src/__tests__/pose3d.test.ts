@@ -67,7 +67,7 @@ describe("visible-only 3D bones", () => {
 
     const geos = createMannequinGeometries();
     const rig = createMannequinRig(geos, 1);
-    updateMannequinRig(rig, skeleton, "polka", "#fae264", false, false, false);
+    updateMannequinRig(rig, skeleton, "polka", "#fae264", false, false);
 
     expect(rig.headGroup.visible).toBe(true);
     expect(rig.torsoMesh.visible).toBe(true);
@@ -208,7 +208,7 @@ describe("occluded dancer uncertainty", () => {
 
     const geos = createMannequinGeometries();
     const rig = createMannequinRig(geos, 1);
-    updateMannequinRig(rig, skeleton, "polka", "#fae264", false, false, true);
+    updateMannequinRig(rig, skeleton, "polka", "#fae264", false, false);
 
     expect(rig.torsoMesh.visible).toBe(false);
     expect(rig.pelvisMesh.visible).toBe(false);

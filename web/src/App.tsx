@@ -1,8 +1,9 @@
 import { useMemo, useRef, useState } from "react";
+import { buildCropPath } from "./lib/cropPath";
 import { AppHeader } from "./components/AppHeader";
 import { FocusChips } from "./components/FocusChips";
-import { MemberCam } from "./components/MemberCam";
-import { SidePanel } from "./components/SidePanel";
+import { MemberFollowPanel } from "./components/MemberFollowPanel";
+import { SidePanel, type PanelTab } from "./components/SidePanel";
 import { Stage3D } from "./components/Stage3D";
 import { StageRadar } from "./components/StageRadar";
 import { TrackAssignBar } from "./components/TrackAssignBar";
@@ -35,6 +36,8 @@ export function App() {
   const [showOverlay, setShowOverlay] = useState(true);
   const [focusMemberId, setFocusMemberId] = useState<string | null>(null);
   const [selectedTrackId, setSelectedTrackId] = useState<number | null>(null);
+  const [panelTab, setPanelTab] = useState<PanelTab>("formation");
+  const [follow, setFollow] = useState(true);
 
   const videoInputRef = useRef<HTMLInputElement | null>(null);
   const jsonInputRef = useRef<HTMLInputElement | null>(null);
@@ -73,6 +76,10 @@ export function App() {
     [doc.roster],
   );
   const memberById = useMemo(() => new Map(roster.map((m) => [m.id, m])), [roster]);
+  const camPath = useMemo(
+    () => (panelTab === "cam" && focusMemberId ? buildCropPath(doc, focusMemberId) : null),
+    [doc, focusMemberId, panelTab],
+  );
   const stageBounds = useMemo(() => computeStageYBounds(doc), [doc]);
   const trackIds = useMemo(() => collectTrackIds(doc), [doc]);
   const dancers = useMemo(() => interpolateDancersAtTime(doc, currentTime), [doc, currentTime]);
@@ -166,6 +173,8 @@ export function App() {
               selectedTrackId={selectedTrackId}
               mirror={mirror}
               showOverlay={showOverlay}
+              followPath={follow ? camPath : null}
+              getTime={playback.getTime}
               clockHandlers={playback.clockHandlers}
               onClock={playback.bindClock}
               onError={source.setLoadError}
@@ -204,6 +213,7 @@ export function App() {
         </div>
 
         <SidePanel
+          onTabChange={setPanelTab}
           render={(tab, active) =>
             tab === "formation" ? (
               <StageRadar
@@ -235,18 +245,28 @@ export function App() {
                 className="h-full"
               />
             ) : (
-              <MemberCam
-                clock={playback.clock}
-                videoId={source.videoSource.kind === "youtube" ? source.videoSource.id : null}
-                getTime={playback.getTime}
-                isPlaying={playback.isPlaying}
-                playbackRate={playback.playbackRate}
-                doc={doc}
-                roster={roster}
-                focusMemberId={focusMemberId}
-                mirror={mirror}
-                active={active}
-              />
+              <MemberFollowPanel
+                member={memberById.get(focusMemberId ?? "") ?? null}
+                hasFootage={camPath !== null}
+                follow={follow}
+                onToggleFollow={() => setFollow((v) => !v)}
+              >
+                {active && (
+                  <StageRadar
+                    doc={doc}
+                    stageBounds={stageBounds}
+                    dancers={dancers}
+                    trailsByTrack={trailsByTrack}
+                    memberById={memberById}
+                    focusMemberId={focusMemberId}
+                    selectedTrackId={selectedTrackId}
+                    mirror={mirror}
+                    loading={source.loading}
+                    onSelectTrack={setSelectedTrackId}
+                    className="h-full"
+                  />
+                )}
+              </MemberFollowPanel>
             )
           }
           members={

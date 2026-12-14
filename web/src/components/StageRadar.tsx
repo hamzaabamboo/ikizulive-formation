@@ -205,25 +205,14 @@ export function StageRadar({
         const isFocused = focusMemberId !== null && memberId === focusMemberId;
         const isDimmed = focusMemberId !== null && !isFocused;
         const isSelected = selectedTrackId === dancer.track_id;
-        const isOccluded = Boolean(dancer.occluded);
         const jumpZ = dancer.z ?? 0;
         const isAirborne = jumpZ > 0.05;
         const jumpScale = isAirborne ? Math.min(1, jumpZ / 0.45) : 0;
 
         ctx.save();
-        ctx.globalAlpha = isDimmed ? 0.2 : isOccluded ? 0.88 : 1;
+        ctx.globalAlpha = isDimmed ? 0.2 : 1;
 
         const radius = (isFocused ? 11.5 : 9.5) + jumpScale * 2.8;
-
-        if (isOccluded && !isSelected) {
-          ctx.beginPath();
-          ctx.arc(px, py, radius + 3.5, 0, Math.PI * 2);
-          ctx.strokeStyle = withAlpha(color, 0.7);
-          ctx.lineWidth = 1.25;
-          ctx.setLineDash([2.5, 2.5]);
-          ctx.stroke();
-          ctx.setLineDash([]);
-        }
 
         if (isAirborne) {
           ctx.beginPath();

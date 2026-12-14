@@ -381,7 +381,6 @@ export function updateMannequinRig(
   colorHex: string,
   isFocused: boolean,
   isDimmed: boolean,
-  isOccluded: boolean,
 ): void {
   const { materials } = rig;
   const opacity = isDimmed ? 0.24 : 1;
@@ -396,9 +395,7 @@ export function updateMannequinRig(
     ? 0.42
     : isDimmed
       ? 0.05
-      : isOccluded
-        ? 0.1
-        : 0.16;
+      : 0.16;
   syncMaterialOpacity(materials.bib, opacity);
 
   applyTintAndOpacity(materials.torso, BASE_COLORS.torso, isDimmed, opacity);

@@ -9,7 +9,7 @@ import {
   type MannequinRig,
 } from "./mannequin3d";
 import { H36M } from "./pose3d";
-import { buildCompleteSkeleton3D } from "./stablePose";
+import { buildPresentedSkeleton3D } from "./blendPose";
 import { font, token, withAlpha } from "./theme";
 
 export interface SharedRigGeometries {
@@ -206,7 +206,6 @@ export function updateDancerRig(rig: DancerRig, input: DancerRigUpdate): void {
   const isFocused = focusMemberId !== null && memberId === focusMemberId;
   const isDimmed = focusMemberId !== null && !isFocused;
   const isSelected = selectedTrackId === dancer.track_id;
-  const isOccluded = Boolean(dancer.occluded);
 
   const stageX = mirror ? -dancer.x : dancer.x;
   const stageDepthZ = -(dancer.y - stageBounds.minY);
@@ -216,7 +215,7 @@ export function updateDancerRig(rig: DancerRig, input: DancerRigUpdate): void {
   rig.root.position.set(stageX, 0, stageDepthZ);
   rig.mannequin.figureGroup.position.set(0, jumpZ, 0);
 
-  const skeleton = buildCompleteSkeleton3D(doc, dancer, poseTime, mirror);
+  const skeleton = buildPresentedSkeleton3D(doc, dancer, poseTime, mirror);
   updateMannequinRig(
     rig.mannequin,
     skeleton,
@@ -224,7 +223,6 @@ export function updateDancerRig(rig: DancerRig, input: DancerRigUpdate): void {
     colorHex,
     isFocused,
     isDimmed,
-    isOccluded,
   );
 
   const shadowScale = Math.max(0.16, 0.34 * (1 - jumpZ * 0.65));
@@ -243,11 +241,6 @@ export function updateDancerRig(rig: DancerRig, input: DancerRigUpdate): void {
     rig.ringMaterial.color.set(colorHex);
     rig.ringMaterial.opacity = 0.45;
     rig.ringMesh.scale.set(0.88, 1, 0.88);
-  } else if (isOccluded) {
-    rig.ringMesh.visible = true;
-    rig.ringMaterial.color.set(colorHex);
-    rig.ringMaterial.opacity = isDimmed ? 0.16 : 0.62;
-    rig.ringMesh.scale.set(0.95, 1, 0.95);
   } else {
     rig.ringMesh.visible = false;
   }

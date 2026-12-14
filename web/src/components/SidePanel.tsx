@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 export type PanelTab = "formation" | "3d" | "cam";
 
@@ -12,10 +12,14 @@ interface SidePanelProps {
   render: (tab: PanelTab, active: boolean) => ReactNode;
   members: ReactNode;
   footer: ReactNode;
+  onTabChange?: (tab: PanelTab) => void;
 }
 
-export function SidePanel({ render, members, footer }: SidePanelProps) {
+export function SidePanel({ render, members, footer, onTabChange }: SidePanelProps) {
   const [tab, setTab] = useState<PanelTab>("formation");
+  useEffect(() => {
+    onTabChange?.(tab);
+  }, [onTabChange, tab]);
   const tabRefs = useRef<Record<PanelTab, HTMLButtonElement | null>>({
     formation: null,
     "3d": null,

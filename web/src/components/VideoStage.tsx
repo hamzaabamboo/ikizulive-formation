@@ -15,6 +15,7 @@ import {
   type VideoClockHandlers,
 } from "../lib/videoClock";
 import { trackKeyAction } from "../lib/trackCycle";
+import { followTransform, viewRect, type CropPath } from "../lib/cropPath";
 
 interface VideoStageProps {
   source: VideoSource;
@@ -26,6 +27,8 @@ interface VideoStageProps {
   selectedTrackId: number | null;
   mirror: boolean;
   showOverlay: boolean;
+  followPath: CropPath | null;
+  getTime: () => number;
   clockHandlers: Omit<VideoClockHandlers, "onError">;
   onClock: (clock: VideoClock | null) => void;
   onError: (message: string) => void;
@@ -45,6 +48,8 @@ export function VideoStage({
   selectedTrackId,
   mirror,
   showOverlay,
+  followPath,
+  getTime,
   clockHandlers,
   onClock,
   onError,
@@ -57,6 +62,9 @@ export function VideoStage({
   const hostRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const zoomRef = useRef<HTMLDivElement | null>(null);
+  const getTimeRef = useRef(getTime);
+  getTimeRef.current = getTime;
   const onClockRef = useRef(onClock);
   onClockRef.current = onClock;
   const onErrorRef = useRef(onError);
@@ -106,13 +114,33 @@ export function VideoStage({
     };
   }, [clockHandlers, fileUrl]);
 
+  const geometryAt = (rect: { width: number; height: number }): OverlayGeometry => {
+    const video = videoRef.current;
+    const mediaW = video && video.videoWidth > 0 ? video.videoWidth : doc.video.width || 1280;
+    const mediaH = video && video.videoHeight > 0 ? video.videoHeight : doc.video.height || 720;
+    const fit = computeContainRect(rect.width, rect.height, mediaW, mediaH);
+    if (!followPath) return { fit, mediaW, mediaH, mirror };
+    const docW = doc.video.width || mediaW;
+    const docH = doc.video.height || mediaH;
+    const fps = doc.video.fps || 30;
+    const frame = (getTimeRef.current() - (doc.frames[0]?.t ?? 0)) * fps;
+    const zoom = followTransform(viewRect(followPath, frame, docW, docH), docW, docH, fit, mirror);
+    const zoomEl = zoomRef.current;
+    if (zoomEl) zoomEl.style.transform = `translate(${zoom.tx}px, ${zoom.ty}px) scale(${zoom.k})`;
+    return { fit: zoom.fit, mediaW, mediaH, mirror };
+  };
+  const geometryAtRef = useRef(geometryAt);
+  geometryAtRef.current = geometryAt;
+
   useEffect(() => {
     const box = boxRef.current;
     const canvas = canvasRef.current;
     if (!box || !canvas) return;
+    const zoomEl = zoomRef.current;
 
     const draw = () => {
       const rect = box.getBoundingClientRect();
+      const geometry = geometryAtRef.current(rect);
       const dpr = window.devicePixelRatio || 1;
       const targetW = Math.max(1, Math.round(rect.width * dpr));
       const targetH = Math.max(1, Math.round(rect.height * dpr));
@@ -125,7 +153,7 @@ export function VideoStage({
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, rect.width, rect.height);
       if (!showOverlay || (source.kind === "none" && loading)) return;
-      drawOverlay(ctx, geometryOf(rect), {
+      drawOverlay(ctx, geometry, {
         doc,
         dancers,
         memberById,
@@ -134,23 +162,21 @@ export function VideoStage({
       });
     };
 
-    const geometryOf = (rect: { width: number; height: number }): OverlayGeometry => {
-      const video = videoRef.current;
-      const mediaW = video && video.videoWidth > 0 ? video.videoWidth : doc.video.width || 1280;
-      const mediaH = video && video.videoHeight > 0 ? video.videoHeight : doc.video.height || 720;
-      return {
-        fit: computeContainRect(rect.width, rect.height, mediaW, mediaH),
-        mediaW,
-        mediaH,
-        mirror,
-      };
-    };
-
     draw();
+    let raf = 0;
+    const tick = () => {
+      raf = requestAnimationFrame(tick);
+      draw();
+    };
+    if (followPath) raf = requestAnimationFrame(tick);
     const ro = new ResizeObserver(draw);
     ro.observe(box);
-    return () => ro.disconnect();
-  }, [dancers, doc, focusMemberId, loading, memberById, mirror, selectedTrackId, showOverlay, source.kind]);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+      if (zoomEl) zoomEl.style.transform = "";
+    };
+  }, [dancers, doc, focusMemberId, followPath, loading, memberById, mirror, selectedTrackId, showOverlay, source.kind]);
 
   const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const box = boxRef.current;
@@ -160,11 +186,8 @@ export function VideoStage({
       return;
     }
     const rect = box.getBoundingClientRect();
-    const video = videoRef.current;
-    const mediaW = video && video.videoWidth > 0 ? video.videoWidth : doc.video.width || 1280;
-    const mediaH = video && video.videoHeight > 0 ? video.videoHeight : doc.video.height || 720;
     const track = pickTrack(
-      { fit: computeContainRect(rect.width, rect.height, mediaW, mediaH), mediaW, mediaH, mirror },
+      geometryAt(rect),
       dancers,
       e.clientX - rect.left,
       e.clientY - rect.top,
@@ -192,19 +215,21 @@ export function VideoStage({
       ref={boxRef}
       className="@container relative mx-auto video-box aspect-video flex-none overflow-hidden rounded-lg bg-black shell:w-[min(100%,calc(100cqh*16/9))]"
     >
-      <div
-        className={`absolute inset-0 transition-transform duration-150 ${mirror ? "-scale-x-100" : ""}`}
-      >
-        {source.kind === "youtube" && <div ref={hostRef} className="yt-host h-full w-full" />}
-        {source.kind === "file" && (
-          <video
-            ref={videoRef}
-            src={source.url}
-            playsInline
-            preload="auto"
-            className="h-full w-full object-contain"
-          />
-        )}
+      <div ref={zoomRef} className="absolute inset-0 origin-top-left will-change-transform">
+        <div
+          className={`h-full w-full transition-transform duration-150 ${mirror ? "-scale-x-100" : ""}`}
+        >
+          {source.kind === "youtube" && <div ref={hostRef} className="yt-host h-full w-full" />}
+          {source.kind === "file" && (
+            <video
+              ref={videoRef}
+              src={source.url}
+              playsInline
+              preload="auto"
+              className="h-full w-full object-contain"
+            />
+          )}
+        </div>
       </div>
 
       {source.kind === "none" && (
