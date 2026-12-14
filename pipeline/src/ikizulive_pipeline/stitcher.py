@@ -5,6 +5,7 @@ from collections import defaultdict
 import numpy as np
 
 from .appearance import MemberPrototype, TorsoFeatures, discover_clean_anchors, load_prototypes
+from .free_detection_claim import claim_free_detections
 from .floor_recovery import recover_floor_and_lift
 from .gap_recovery import enforce_frame_exclusivity, recover_missing_gaps
 from .height_guard import HeightModel
@@ -95,10 +96,16 @@ def stitch_member_trajectories(
     pre_identity = resolve_identity_windows(cache, per_member, prototypes, frame_times)
     raw_active_fs = [int(fr["frame_idx"]) for fr in raw_frames if fr["detections"]]
     raw_active_range = (min(raw_active_fs), max(raw_active_fs)) if raw_active_fs else None
+    before_gap = {(tid, f) for tid, obs_map in per_member.items() for f in obs_map}
     gap_recovered = recover_missing_gaps(
         cache, tracklet_app, per_member, prototypes, frame_times, active_range=raw_active_range
     )
+    for tid, obs_map in per_member.items():
+        for f, obs in obs_map.items():
+            if (tid, f) not in before_gap:
+                obs["_gap_filled"] = True
     post_identity = resolve_identity_windows(cache, per_member, prototypes, frame_times)
+    free_claimed = claim_free_detections(cache, per_member, prototypes, frame_times, raw_active_range)
 
     for obs_map in per_member.values():
         for fidx, obs in obs_map.items():
@@ -137,5 +144,6 @@ def stitch_member_trajectories(
         "identity_pre": pre_identity,
         "identity_post": post_identity,
         "gap_recovered": gap_recovered,
+        "free_detections_claimed": free_claimed,
     }
     return trajectories, stats

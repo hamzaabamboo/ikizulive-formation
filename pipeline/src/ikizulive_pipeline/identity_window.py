@@ -214,7 +214,8 @@ def _collect_pieces(
 def _anchor(obs_map: dict[int, dict], frame: int | None) -> Anchor | None:
     if frame is None:
         return None
-    return Anchor(frame, float(obs_map[frame]["x"]), float(obs_map[frame]["y"]))
+    obs = obs_map[frame]
+    return Anchor(frame, float(obs["x"]), float(obs["y"]), bool(obs.get("_gap_filled")))
 
 
 def _anchors(per_member: dict[int, dict[int, dict]], members: list[int], ws: int, we: int):

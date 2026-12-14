@@ -26,6 +26,7 @@ MILP_TIME_LIMIT_S = 20.0
 CONTINUITY_BONUS = 3.0
 CONTINUITY_GAP_FRAMES = 6
 CONTINUITY_DIST_M = 0.35
+SOFT_ANCHOR_PENALTY = 8.0
 
 
 @dataclass(frozen=True)
@@ -50,6 +51,7 @@ class Anchor:
     frame: int
     x: float
     y: float
+    soft: bool = False
 
 
 def clear_costs(cache: list[dict], pairs: tuple[tuple[int, int], ...], proto: MemberPrototype) -> list[float]:
@@ -136,7 +138,9 @@ class Scorer:
             xb, yb = self.xy(*piece.pairs[0])
             c = self.step(a.frame, a.x, a.y, piece.first, xb, yb)
             if c >= INF:
-                return INF
+                if not a.soft:
+                    return INF
+                c = SOFT_ANCHOR_PENALTY
             if piece.first - a.frame <= CONTINUITY_REACH_FRAMES:
                 total += c
         b = self.right.get(tid)
@@ -144,7 +148,9 @@ class Scorer:
             xa, ya = self.xy(*piece.pairs[-1])
             c = self.step(piece.last, xa, ya, b.frame, b.x, b.y)
             if c >= INF:
-                return INF
+                if not b.soft:
+                    return INF
+                c = SOFT_ANCHOR_PENALTY
             if b.frame - piece.last <= CONTINUITY_REACH_FRAMES:
                 total += c
         return total

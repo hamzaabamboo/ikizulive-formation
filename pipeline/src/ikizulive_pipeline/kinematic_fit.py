@@ -103,6 +103,7 @@ def fit_positions(
     has_meas: np.ndarray,
     times: np.ndarray,
     accel_sigma: float = ACCEL_SIGMA_MPS2,
+    keep_gap_values: bool = False,
 ) -> np.ndarray:
     n = len(xy)
     if n == 0 or not np.any(has_meas):
@@ -125,8 +126,19 @@ def fit_positions(
     out[lo : hi + 1] = fitted
     out[:lo] = out[lo]
     out[hi + 1 :] = out[hi]
-    _chord_long_gaps(out, has_meas, times, lo, hi)
+    if keep_gap_values:
+        _carry_gap_values(out, xy, has_meas, lo, hi)
+    else:
+        _chord_long_gaps(out, has_meas, times, lo, hi)
     return out
+
+
+def _carry_gap_values(out: np.ndarray, xy: np.ndarray, has_meas: np.ndarray, lo: int, hi: int) -> None:
+    meas = np.flatnonzero(has_meas[lo : hi + 1]) + lo
+    shift = out[meas] - xy[meas]
+    gaps = np.flatnonzero(~has_meas[lo : hi + 1]) + lo
+    for axis in range(2):
+        out[gaps, axis] = xy[gaps, axis] + np.interp(gaps, meas, shift[:, axis])
 
 
 def _chord_long_gaps(out: np.ndarray, has_meas: np.ndarray, times: np.ndarray, lo: int, hi: int) -> None:
@@ -159,7 +171,7 @@ def fit_member_positions(
             sigma[k] = measurement_sigma_m(
                 f["foot_uv"], float(f.get("lift_px", 0.0)), bool(f.get("partial", False)), matrix
             )
-    fitted = fit_positions(xy, sigma, has_meas, times, accel_sigma)
+    fitted = fit_positions(xy, sigma, has_meas, times, accel_sigma, keep_gap_values=True)
     shift = 0.0
     for k, i in enumerate(idx):
         f = frames_list[i]

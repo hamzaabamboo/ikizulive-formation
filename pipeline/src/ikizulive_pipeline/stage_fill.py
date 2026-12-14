@@ -3,9 +3,10 @@ from __future__ import annotations
 import math
 
 import numpy as np
-from scipy.interpolate import PchipInterpolator
 
 from .kinematic_fit import fit_member_positions
+from .occlusion_consistency import make_hidden_consistent
+from .occlusion_estimators import fill_gaps_xy
 from .pose_lift import FLOOR_ANKLE_Y_M
 
 STAGE_X_MIN = -5.5
@@ -118,25 +119,6 @@ def _make_occluded_obs(
     }
 
 
-def _interp_gap_xy(
-    frames_list: list[dict],
-    obs_indices: list[int],
-    pos: int,
-    frame_times: list[float],
-) -> tuple[np.ndarray, np.ndarray, bool]:
-    ia = obs_indices[pos]
-    ib = obs_indices[pos + 1]
-    obs_a = frames_list[ia]
-    obs_b = frames_list[ib]
-    xa, ya = float(obs_a["x"]), float(obs_a["y"])
-    xb, yb = float(obs_b["x"]), float(obs_b["y"])
-    t_span = max(1e-4, frame_times[ib] - frame_times[ia])
-    alphas = np.array([(frame_times[k] - frame_times[ia]) / t_span for k in range(ia + 1, ib)], dtype=np.float64)
-    lx = xa + alphas * (xb - xa)
-    ly = ya + alphas * (yb - ya)
-    return lx, ly, True
-
-
 def _kpts_aligned(cur_kpts: list[tuple[float, float, float]], cached_kpts: np.ndarray) -> bool:
     cur = np.array(cur_kpts, dtype=np.float64)
     conf_cur = cur[:, 2] >= 0.30
@@ -175,8 +157,6 @@ def ensure_all_10_on_stage(
             "leading_filled": 0,
             "trailing_filled": 0,
             "interior_filled": 0,
-            "pchip_gaps": 0,
-            "linear_fallback_gaps": 0,
         }
 
     if active_start is None:
@@ -192,8 +172,6 @@ def ensure_all_10_on_stage(
     leading_filled = 0
     trailing_filled = 0
     interior_filled = 0
-    pchip_gaps = 0
-    linear_fallback_gaps = 0
     pose3d_aligned = 0
     pose3d_invalidated = 0
     pose3d_fallback = 0
@@ -236,6 +214,11 @@ def ensure_all_10_on_stage(
             if active_start <= fidx <= active_end:
                 observed_frames += 1
 
+        series_xy = np.array([[item["x"], item["y"]] for item in frames_list], dtype=np.float64)
+        observed_mask = np.zeros(len(frames_list), dtype=bool)
+        observed_mask[obs_indices] = True
+        gap_xy = fill_gaps_xy(np.asarray(frame_times, dtype=np.float64)[: len(frames_list)], series_xy, observed_mask)
+
         first_obs = obs_indices[0]
         obs0 = frames_list[first_obs]
         zero_kpts0 = [(float(k[0]), float(k[1]), 0.0) for k in obs0["keypoints"]]
@@ -261,11 +244,7 @@ def ensure_all_10_on_stage(
                 continue
             obs_a = frames_list[ia]
             obs_b = frames_list[ib]
-            px, py, used_linear = _interp_gap_xy(frames_list, obs_indices, pos, frame_times)
-            if used_linear:
-                linear_fallback_gaps += 1
-            else:
-                pchip_gaps += 1
+            px, py = gap_xy[ia + 1 : ib, 0], gap_xy[ia + 1 : ib, 1]
 
             ha, hb = float(obs_a["heading"]), float(obs_b["heading"])
             ba, bb = obs_a["bbox"], obs_b["bbox"]
@@ -312,6 +291,7 @@ def ensure_all_10_on_stage(
         if matrix is not None:
             max_shift = max(max_shift, fit_member_positions(frames_list, frame_times, active_start, active_end, matrix))
 
+    consistency = make_hidden_consistent(trajectories, matrix, frame_times, active_start, active_end) if matrix is not None else {}
     occluded_filled = leading_filled + interior_filled + trailing_filled
     return {
         "active_start": active_start,
@@ -321,11 +301,10 @@ def ensure_all_10_on_stage(
         "leading_filled": leading_filled,
         "trailing_filled": trailing_filled,
         "interior_filled": interior_filled,
-        "pchip_gaps": pchip_gaps,
-        "linear_fallback_gaps": linear_fallback_gaps,
         "off_stage_observations_dropped": off_stage_dropped,
         "pose3d_aligned": pose3d_aligned,
         "pose3d_invalidated": pose3d_invalidated,
         "pose3d_fallback": pose3d_fallback,
         "max_observed_shift_m": round(max_shift, 3),
+        "occlusion_consistency": consistency,
     }

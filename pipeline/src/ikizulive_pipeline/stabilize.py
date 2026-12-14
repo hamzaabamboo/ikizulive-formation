@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from ikizulive_pipeline.pose_gap_fill import fill_long_gaps_with_unison
 from ikizulive_pipeline.pose_kinematics import (
     JOINTS,
     gaussian_smooth,
@@ -61,12 +62,17 @@ def _fix_keypoint_sides(entries: list[tuple[int, dict]]) -> int:
     return swaps
 
 
-def _stabilize_pose(entries: list[tuple[int, dict]]) -> dict:
-    poses = np.full((len(entries), JOINTS, 3), np.nan)
-    for k, (_, dancer) in enumerate(entries):
+def _observed_poses(n_frames: int, entries: list[tuple[int, dict]]) -> np.ndarray:
+    poses = np.full((n_frames, JOINTS, 3), np.nan)
+    for i, dancer in entries:
         pose = dancer.get("pose_3d")
         if pose and len(pose) == JOINTS and not dancer.get("occluded"):
-            poses[k] = pose
+            poses[i] = pose
+    return poses
+
+
+def _stabilize_pose(entries: list[tuple[int, dict]], full_poses: np.ndarray) -> dict:
+    poses = full_poses[[i for i, _ in entries]]
     joints, info = stabilize_pose_sequence(poses)
     heading = smooth_heading(torso_heading(joints))
     for k, (_, dancer) in enumerate(entries):
@@ -78,11 +84,15 @@ def _stabilize_pose(entries: list[tuple[int, dict]]) -> dict:
 
 def stabilize_document(doc: dict) -> dict:
     report: dict[str, object] = {"members": {}}
-    for track_id, entries in sorted(_index(doc).items()):
+    per_track = _index(doc)
+    n_frames = len(doc["frames"])
+    pose_tracks = {tid: _observed_poses(n_frames, entries) for tid, entries in per_track.items()}
+    report["unison_filled_frames"] = fill_long_gaps_with_unison(pose_tracks)
+    for track_id, entries in sorted(per_track.items()):
         for run in _contiguous_runs(entries):
             _smooth_positions(run)
         kp_swaps = _fix_keypoint_sides(entries)
-        info = _stabilize_pose(entries)
+        info = _stabilize_pose(entries, pose_tracks[track_id])
         report["members"][str(track_id)] = {
             "frames": len(entries),
             "keypoint_lr_swaps_fixed": kp_swaps,

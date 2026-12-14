@@ -132,10 +132,12 @@ def extract_appearance(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Run YOLO11m-pose + BoT-SORT tracking with appearance features")
+    parser = argparse.ArgumentParser(description="Run YOLO-pose + BoT-SORT tracking with appearance features")
     parser.add_argument("--video", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--model", type=str, default="yolo11m-pose.pt")
+    parser.add_argument("--model", type=str, default="yolo11x-pose.pt")
+    parser.add_argument("--imgsz", type=int, default=1280)
+    parser.add_argument("--conf", type=float, default=0.15)
     parser.add_argument("--device", type=str, default="0")
     parser.add_argument("--half", action=argparse.BooleanOptionalAction, default=True)
     args = parser.parse_args()
@@ -155,8 +157,8 @@ def main() -> None:
         source=str(args.video),
         tracker="botsort.yaml",
         persist=True,
-        imgsz=960,
-        conf=0.25,
+        imgsz=args.imgsz,
+        conf=args.conf,
         iou=0.6,
         device=device_arg,
         half=args.half,
