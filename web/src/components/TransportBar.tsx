@@ -2,11 +2,12 @@ import { useState } from "react";
 import {
   ChevronLeft,
   ChevronRight,
-  Ellipsis,
   FlipHorizontal2,
   Pause,
   Play,
   Repeat,
+  Repeat1,
+  SlidersHorizontal,
   Volume1,
   Volume2,
   VolumeX,
@@ -41,10 +42,6 @@ interface TransportBarProps {
 }
 
 const SPEED_OPTIONS = [0.5, 0.75, 1.0] as const;
-
-const BUTTON = "inline-flex h-8 items-center justify-center gap-1.5 rounded-md px-3 text-xs transition";
-const idle = "bg-raised text-fg hover:bg-line";
-const on = "bg-raised text-accent ring-1 ring-accent/60";
 
 function formatTimecode(sec: number): string {
   const safe = Math.max(0, sec);
@@ -87,7 +84,6 @@ export function TransportBar({
   const grid = getMusicGridState(audio, currentTime, duration);
   const sectionLabel = grid.currentSegment ? getSegmentStyle(grid.currentSegment.label).displayLabel : null;
   const hasSegments = (audio.segments?.length ?? 0) > 0;
-  const secondary = `${moreOpen ? "flex" : "hidden"} md:flex`;
 
   return (
     <section className="flex flex-col gap-3">
@@ -101,147 +97,138 @@ export function TransportBar({
         onSelectSegment={onSelectSegment}
       />
 
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <button
           type="button"
           onClick={onTogglePlay}
           aria-label={isPlaying ? "Pause" : "Play"}
-          className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-fg text-ink transition hover:bg-white"
+          className="btn btn-play shrink-0"
         >
           {isPlaying ? (
-            <Pause className="h-4 w-4 fill-current" />
+            <Pause className="h-5 w-5 fill-current" aria-hidden="true" />
           ) : (
-            <Play className="h-4 w-4 translate-x-0.5 fill-current" />
+            <Play className="h-5 w-5 translate-x-0.5 fill-current" aria-hidden="true" />
           )}
         </button>
 
         <div className="flex items-baseline gap-1.5 tabular-nums">
-          <span className="text-sm text-fg">{formatTimecode(currentTime)}</span>
-          <span className="text-xs text-mute">/ {formatTimecode(duration)}</span>
+          <span className="text-base text-fg">{formatTimecode(currentTime)}</span>
+          <span className="text-sm text-mute">/ {formatTimecode(duration)}</span>
         </div>
 
-        <span className="min-w-0 truncate text-xs text-mute tabular-nums">
+        <span className="order-last min-w-0 basis-full text-sm text-soft tabular-nums sm:order-none sm:flex-1 sm:basis-auto">
           Bar {grid.barNumber} · {grid.countIn8}/8{sectionLabel ? ` · ${sectionLabel}` : ""}
           {grid.bpm > 0 ? ` · ${grid.bpm} BPM` : ""}
         </span>
 
-        <div className="ml-auto flex items-center gap-2 md:hidden">
+        <button
+          type="button"
+          onClick={() => setMoreOpen((v) => !v)}
+          aria-expanded={moreOpen}
+          className="btn btn-quiet ml-auto sm:hidden"
+        >
+          <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+          More
+        </button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <div role="group" aria-label="Loop one bar" className="flex items-center rounded-md border border-edge">
           <button
             type="button"
-            onClick={() => setMoreOpen((v) => !v)}
-            aria-expanded={moreOpen}
-            aria-label="More controls"
-            className={`${BUTTON} w-8 px-0 ${moreOpen ? on : idle}`}
+            onClick={() => onNudgeBar(-1)}
+            aria-label="Previous 8-count bar"
+            title="Previous 8-count bar"
+            className="btn btn-quiet px-1.5"
           >
-            <Ellipsis className="h-4 w-4" />
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={onToggleLoopBar}
+            aria-pressed={loopMode === "bar"}
+            className="btn btn-quiet px-2"
+          >
+            <Repeat1 className="h-4 w-4" aria-hidden="true" />
+            Loop 8
+          </button>
+          <button
+            type="button"
+            onClick={() => onNudgeBar(1)}
+            aria-label="Next 8-count bar"
+            title="Next 8-count bar"
+            className="btn btn-quiet px-1.5"
+          >
+            <ChevronRight className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
-        <div className="flex w-full flex-wrap items-center gap-2 md:ml-auto md:w-auto md:flex-nowrap">
-          <div className="flex items-center rounded-md bg-raised">
+        <div role="group" aria-label="Playback speed" className="flex items-center rounded-md border border-edge">
+          {SPEED_OPTIONS.map((rate) => (
             <button
+              key={rate}
               type="button"
-              onClick={() => onNudgeBar(-1)}
-              aria-label="Previous 8-count bar"
-              title="Previous 8-count bar"
-              className="inline-flex h-8 w-7 items-center justify-center text-mute hover:text-fg"
+              onClick={() => onChangeRate(rate)}
+              aria-pressed={Math.abs(playbackRate - rate) < 0.01}
+              className="btn btn-quiet px-2.5 tabular-nums"
             >
-              <ChevronLeft className="h-3.5 w-3.5" />
+              {rate === 1 ? "1.0×" : `${rate}×`}
             </button>
-            <button
-              type="button"
-              onClick={onToggleLoopBar}
-              aria-pressed={loopMode === "bar"}
-              className={`inline-flex h-8 items-center gap-1.5 whitespace-nowrap px-1.5 text-xs ${
-                loopMode === "bar" ? "text-accent" : "text-fg"
-              }`}
-            >
-              <Repeat className="h-3 w-3" />
-              Loop 8
-            </button>
-            <button
-              type="button"
-              onClick={() => onNudgeBar(1)}
-              aria-label="Next 8-count bar"
-              title="Next 8-count bar"
-              className="inline-flex h-8 w-7 items-center justify-center text-mute hover:text-fg"
-            >
-              <ChevronRight className="h-3.5 w-3.5" />
-            </button>
-          </div>
+          ))}
+        </div>
 
-          <div className="flex items-center rounded-md bg-raised p-0.5">
-            {SPEED_OPTIONS.map((rate) => {
-              const active = Math.abs(playbackRate - rate) < 0.01;
-              return (
-                <button
-                  key={rate}
-                  type="button"
-                  onClick={() => onChangeRate(rate)}
-                  aria-pressed={active}
-                  className={`h-7 rounded px-2.5 text-xs tabular-nums transition ${
-                    active ? "bg-fg text-ink" : "text-mute hover:text-fg"
-                  }`}
-                >
-                  {rate === 1 ? "1.0×" : `${rate}×`}
-                </button>
-              );
-            })}
-          </div>
+        <button
+          type="button"
+          onClick={onToggleLoopSection}
+          disabled={!hasSegments}
+          aria-pressed={loopMode === "section"}
+          className="btn btn-secondary"
+        >
+          <Repeat className="h-4 w-4" aria-hidden="true" />
+          Loop section
+        </button>
 
-          <div className={`${secondary} flex-wrap items-center gap-2 md:flex-nowrap`}>
+        <div className={`${moreOpen ? "flex" : "hidden"} flex-wrap items-center gap-1 sm:ml-auto sm:flex`}>
+          <button
+            type="button"
+            onClick={onToggleMetronome}
+            aria-pressed={metronomeEnabled}
+            title="Toggle beat metronome"
+            className="btn btn-quiet"
+          >
+            Metronome
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleMirror}
+            aria-pressed={mirror}
+            className="btn btn-quiet"
+          >
+            <FlipHorizontal2 className="h-4 w-4" aria-hidden="true" />
+            Mirror
+          </button>
+
+          <div className="flex items-center">
             <button
               type="button"
-              onClick={onToggleLoopSection}
-              disabled={!hasSegments}
-              aria-pressed={loopMode === "section"}
-              className={`${BUTTON} whitespace-nowrap disabled:opacity-40 ${loopMode === "section" ? on : idle}`}
+              onClick={onToggleMute}
+              aria-label={isSilent ? "Unmute audio" : "Mute audio"}
+              title="Toggle mute (M)"
+              className="btn btn-quiet px-2"
             >
-              <Repeat className="h-3 w-3" />
-              Loop section
+              <VolumeIcon className="h-4 w-4" aria-hidden="true" />
             </button>
-
-            <button
-              type="button"
-              onClick={onToggleMetronome}
-              aria-pressed={metronomeEnabled}
-              title="Toggle beat metronome"
-              className={`${BUTTON} ${metronomeEnabled ? on : idle}`}
-            >
-              Metronome
-            </button>
-
-            <button
-              type="button"
-              onClick={onToggleMirror}
-              aria-pressed={mirror}
-              className={`${BUTTON} ${mirror ? on : idle}`}
-            >
-              <FlipHorizontal2 className="h-3.5 w-3.5" />
-              Mirror
-            </button>
-
-            <div className="flex items-center gap-1.5 rounded-md bg-raised pl-1 pr-3">
-              <button
-                type="button"
-                onClick={onToggleMute}
-                aria-label={isSilent ? "Unmute audio" : "Mute audio"}
-                title="Toggle mute (M)"
-                className="inline-flex h-8 w-7 items-center justify-center text-fg"
-              >
-                <VolumeIcon className="h-3.5 w-3.5" />
-              </button>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.01}
-                value={displayVolume}
-                onChange={(e) => onChangeVolume(parseFloat(e.target.value))}
-                aria-label="Audio volume"
-                className="h-1 w-24 cursor-pointer appearance-none rounded-full bg-line accent-fg"
-              />
-            </div>
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.01}
+              value={displayVolume}
+              onChange={(e) => onChangeVolume(parseFloat(e.target.value))}
+              aria-label="Audio volume"
+              className="h-9 w-24 accent-fg pointer-coarse:h-11 max-sm:h-11"
+            />
           </div>
         </div>
       </div>

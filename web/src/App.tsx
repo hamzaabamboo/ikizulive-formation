@@ -93,7 +93,7 @@ export function App() {
   const toggleFocus = (id: string) => setFocusMemberId((prev) => (prev === id ? null : id));
 
   return (
-    <div className="flex min-h-[100dvh] flex-col overflow-x-hidden bg-ink text-fg lg:h-[100dvh] lg:overflow-hidden">
+    <div className="flex min-h-[100dvh] flex-col overflow-x-hidden bg-ink text-fg shell:h-[100dvh] shell:overflow-hidden">
       <input
         ref={videoInputRef}
         type="file"
@@ -125,14 +125,14 @@ export function App() {
       />
 
       {source.loadError && (
-        <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-2 text-xs text-fg">
-          <span className="min-w-0">{source.loadError}</span>
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-x-3 border-b border-line px-4 py-1 text-sm text-fg">
+          <span className="min-w-0 py-2">{source.loadError}</span>
           {source.videoSource.kind === "youtube" && isPlayerErrorMessage(source.loadError) && (
             <a
               href={`https://www.youtube.com/watch?v=${source.videoSource.id}&t=${Math.floor(playback.currentTime)}s`}
               target="_blank"
               rel="noreferrer"
-              className="ml-auto shrink-0 text-accent underline"
+              className="btn btn-quiet ml-auto shrink-0 underline"
             >
               Open on YouTube
             </a>
@@ -140,32 +140,59 @@ export function App() {
           <button
             type="button"
             onClick={() => source.setLoadError(null)}
-            className="shrink-0 text-mute underline hover:text-fg"
+            className="btn btn-quiet shrink-0 underline"
           >
             Dismiss
           </button>
         </div>
       )}
 
-      <main className="grid grid-cols-1 gap-4 p-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <div className="flex flex-col justify-center lg:min-h-0 lg:[container-type:size]">
-          <VideoStage
-            source={source.videoSource}
-            loading={source.loading}
-            doc={doc}
-            dancers={dancers}
-            memberById={memberById}
-            focusMemberId={focusMemberId}
-            selectedTrackId={selectedTrackId}
+      <main className="grid grid-cols-1 gap-3 p-3 shell:min-h-0 shell:flex-1 shell:grid-cols-[minmax(0,1fr)_clamp(18rem,38vw,34rem)] shell:gap-4 shell:p-4">
+        <div className="flex flex-col gap-3 shell:min-h-0">
+          <div className="flex flex-col justify-center shell:min-h-0 shell:flex-1 shell:[container-type:size]">
+            <VideoStage
+              source={source.videoSource}
+              loading={source.loading}
+              doc={doc}
+              dancers={dancers}
+              memberById={memberById}
+              focusMemberId={focusMemberId}
+              selectedTrackId={selectedTrackId}
+              mirror={mirror}
+              showOverlay={showOverlay}
+              clockHandlers={playback.clockHandlers}
+              onClock={playback.bindClock}
+              onError={source.setLoadError}
+              onToggleOverlay={() => setShowOverlay((v) => !v)}
+              onTogglePlay={playback.togglePlay}
+              onSelectTrack={setSelectedTrackId}
+              onPickVideoFile={() => videoInputRef.current?.click()}
+            />
+          </div>
+
+          <TransportBar
+            audio={doc.audio}
+            isPlaying={playback.isPlaying}
+            currentTime={currentTime}
+            duration={playback.duration}
+            playbackRate={playback.playbackRate}
+            volume={playback.volume}
+            muted={playback.muted}
             mirror={mirror}
-            showOverlay={showOverlay}
-            clockHandlers={playback.clockHandlers}
-            onClock={playback.bindClock}
-            onError={source.setLoadError}
-            onToggleOverlay={() => setShowOverlay((v) => !v)}
+            metronomeEnabled={playback.metronomeEnabled}
+            loopMode={playback.loopMode}
+            loopRange={playback.loopRange}
             onTogglePlay={playback.togglePlay}
-            onSelectTrack={setSelectedTrackId}
-            onPickVideoFile={() => videoInputRef.current?.click()}
+            onSeek={playback.seek}
+            onSelectSegment={playback.selectSegment}
+            onToggleLoopBar={playback.toggleLoopBar}
+            onToggleLoopSection={playback.toggleLoopSection}
+            onNudgeBar={playback.nudgeBar}
+            onToggleMetronome={playback.toggleMetronome}
+            onChangeRate={playback.setPlaybackRate}
+            onChangeVolume={playback.changeVolume}
+            onToggleMute={playback.toggleMute}
+            onToggleMirror={() => setMirror((v) => !v)}
           />
         </div>
 
@@ -181,6 +208,7 @@ export function App() {
                 focusMemberId={focusMemberId}
                 selectedTrackId={selectedTrackId}
                 mirror={mirror}
+                loading={source.loading}
                 onSelectTrack={setSelectedTrackId}
                 className="h-full"
               />
@@ -212,6 +240,9 @@ export function App() {
               />
             )
           }
+          members={
+            <FocusChips roster={roster} focusMemberId={focusMemberId} onToggleFocusMember={toggleFocus} />
+          }
           footer={
             <TrackAssignBar
               doc={doc}
@@ -225,34 +256,6 @@ export function App() {
           }
         />
       </main>
-
-      <div className="flex flex-col gap-3 border-t border-line px-4 py-3">
-        <TransportBar
-          audio={doc.audio}
-          isPlaying={playback.isPlaying}
-          currentTime={currentTime}
-          duration={playback.duration}
-          playbackRate={playback.playbackRate}
-          volume={playback.volume}
-          muted={playback.muted}
-          mirror={mirror}
-          metronomeEnabled={playback.metronomeEnabled}
-          loopMode={playback.loopMode}
-          loopRange={playback.loopRange}
-          onTogglePlay={playback.togglePlay}
-          onSeek={playback.seek}
-          onSelectSegment={playback.selectSegment}
-          onToggleLoopBar={playback.toggleLoopBar}
-          onToggleLoopSection={playback.toggleLoopSection}
-          onNudgeBar={playback.nudgeBar}
-          onToggleMetronome={playback.toggleMetronome}
-          onChangeRate={playback.setPlaybackRate}
-          onChangeVolume={playback.changeVolume}
-          onToggleMute={playback.toggleMute}
-          onToggleMirror={() => setMirror((v) => !v)}
-        />
-        <FocusChips roster={roster} focusMemberId={focusMemberId} onToggleFocusMember={toggleFocus} />
-      </div>
     </div>
   );
 }

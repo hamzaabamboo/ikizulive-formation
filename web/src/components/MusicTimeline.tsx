@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AudioGrid, MusicSegment } from "@shared/schema/formation.ts";
 import {
   getBarTickTimes,
@@ -6,6 +6,8 @@ import {
   getSegmentStyle,
   type LoopRange,
 } from "../lib/musicGrid";
+import { useMediaQuery } from "../hooks/useMediaQuery";
+import { token, withAlpha } from "../lib/theme";
 
 export type LoopMode = "none" | "bar" | "section";
 
@@ -19,8 +21,13 @@ interface MusicTimelineProps {
   onSelectSegment: (segment: MusicSegment) => void;
 }
 
-const PLAYED = "#8b8b93";
-const UNPLAYED = "#3a3a40";
+const LABEL_PAD_PX = 16;
+
+function labelFits(label: string, widthPx: number): boolean {
+  let textPx = 0;
+  for (const ch of label) textPx += ch.charCodeAt(0) > 0x2e80 ? 12 : 7;
+  return widthPx >= textPx + LABEL_PAD_PX;
+}
 
 export function MusicTimeline({
   audio,
@@ -34,11 +41,31 @@ export function MusicTimeline({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const isDraggingRef = useRef(false);
+  const stripRef = useRef<HTMLDivElement | null>(null);
+  const [trackWidth, setTrackWidth] = useState(0);
+  const flowStrip = useMediaQuery("(max-width: 639px), (pointer: coarse)");
 
   const safeDuration = Math.max(0.1, duration);
   const segments = audio.segments ?? [];
   const currentSegment = useMemo(() => getCurrentSegment(audio, currentTime), [audio, currentTime]);
   const barTicks = useMemo(() => getBarTickTimes(audio, safeDuration), [audio, safeDuration]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const ro = new ResizeObserver(() => setTrackWidth(container.clientWidth));
+    ro.observe(container);
+    setTrackWidth(container.clientWidth);
+    return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!flowStrip) return;
+    stripRef.current?.querySelector<HTMLElement>('[aria-current="true"]')?.scrollIntoView({
+      block: "nearest",
+      inline: "nearest",
+    });
+  }, [flowStrip, currentSegment]);
 
   const seekFromClientX = useCallback(
     (clientX: number) => {
@@ -77,14 +104,14 @@ export function MusicTimeline({
       if (loopRange && loopMode !== "none") {
         const lx1 = timeToX(loopRange.start);
         const lx2 = timeToX(loopRange.end);
-        ctx.fillStyle = "rgba(245, 197, 66, 0.12)";
+        ctx.fillStyle = withAlpha(token("--color-accent"), 0.16);
         ctx.fillRect(lx1, 0, Math.max(2, lx2 - lx1), h);
-        ctx.fillStyle = "#f5c542";
+        ctx.fillStyle = token("--color-accent");
         ctx.fillRect(lx1, 0, 2, h);
         ctx.fillRect(Math.max(lx1, lx2 - 2), 0, 2, h);
       }
 
-      ctx.strokeStyle = "rgba(236, 236, 239, 0.08)";
+      ctx.strokeStyle = withAlpha(token("--color-fg"), 0.14);
       ctx.lineWidth = 1;
       for (const bt of barTicks) {
         const x = Math.round(timeToX(bt)) + 0.5;
@@ -108,13 +135,13 @@ export function MusicTimeline({
           let peak = 0;
           for (let j = idxStart; j < Math.min(rms.length, idxEnd); j++) if (rms[j] > peak) peak = rms[j];
           const half = Math.max(1.5, Math.max(0.06, Math.min(1, peak / maxRms)) * maxHalfH);
-          ctx.fillStyle = px <= playheadX ? PLAYED : UNPLAYED;
+          ctx.fillStyle = px <= playheadX ? token("--color-soft") : token("--color-edge");
           ctx.fillRect(px, midY - half, 2, half * 2);
         }
       } else {
-        ctx.fillStyle = UNPLAYED;
+        ctx.fillStyle = token("--color-edge");
         ctx.fillRect(0, midY - 1, w, 2);
-        ctx.fillStyle = PLAYED;
+        ctx.fillStyle = token("--color-soft");
         ctx.fillRect(0, midY - 1, playheadX, 2);
       }
     };
@@ -156,47 +183,64 @@ export function MusicTimeline({
   const playheadPct = Math.max(0, Math.min(100, (currentTime / safeDuration) * 100));
 
   return (
-    <div ref={containerRef} className="relative w-full overflow-hidden rounded-md bg-surface">
+    <div ref={containerRef} className="relative w-full overflow-hidden rounded-md border border-line bg-surface">
       {segments.length > 0 && (
-        <div className="relative flex h-6 w-full border-b border-ink">
+        <div
+          ref={stripRef}
+          role="group"
+          aria-label="Song sections"
+          className={
+            flowStrip
+              ? "no-scrollbar flex w-full gap-1 overflow-x-auto border-b border-ink p-1"
+              : "relative flex h-7 w-full border-b border-ink"
+          }
+        >
           {segments.map((seg, idx) => {
-            const isActive = currentSegment === seg;
+            const label = getSegmentStyle(seg.label).displayLabel;
+            const widthPx = ((seg.end - seg.start) / safeDuration) * trackWidth;
+            const showLabel = flowStrip || labelFits(label, widthPx);
             return (
               <button
                 key={`${seg.label}-${seg.start}-${idx}`}
                 type="button"
                 onClick={() => onSelectSegment(seg)}
-                style={{ width: `${((seg.end - seg.start) / safeDuration) * 100}%` }}
-                title={getSegmentStyle(seg.label).displayLabel}
-                className={`min-w-0 truncate border-r border-ink px-1.5 text-left text-[11px] leading-6 transition-colors ${
-                  isActive ? "bg-raised text-fg" : "text-mute hover:bg-raised/60"
-                }`}
+                aria-current={currentSegment === seg ? "true" : undefined}
+                aria-label={label}
+                title={label}
+                style={flowStrip ? undefined : { width: `${((seg.end - seg.start) / safeDuration) * 100}%` }}
+                className={
+                  flowStrip
+                    ? "btn btn-quiet shrink-0 px-4"
+                    : "min-w-0 -outline-offset-2 truncate border-r border-ink px-2 text-left text-xs transition-colors hover:bg-raised aria-[current=true]:bg-raised aria-[current=true]:text-fg text-mute"
+                }
               >
-                {getSegmentStyle(seg.label).displayLabel}
+                {showLabel ? label : null}
               </button>
             );
           })}
         </div>
       )}
-      <canvas
-        ref={canvasRef}
-        role="slider"
-        tabIndex={0}
-        aria-label="Timeline scrubber"
-        aria-valuemin={0}
-        aria-valuemax={safeDuration}
-        aria-valuenow={Number(currentTime.toFixed(2))}
-        onKeyDown={handleKeyDown}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
-        className="block h-10 w-full cursor-pointer touch-none focus:outline-none"
-      />
-      <div
-        className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-accent"
-        style={{ left: `${playheadPct}%` }}
-      />
+      <div className="relative">
+        <canvas
+          ref={canvasRef}
+          role="slider"
+          tabIndex={0}
+          aria-label="Timeline scrubber"
+          aria-valuemin={0}
+          aria-valuemax={safeDuration}
+          aria-valuenow={Number(currentTime.toFixed(2))}
+          onKeyDown={handleKeyDown}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+          className="block h-11 w-full cursor-pointer touch-none -outline-offset-2"
+        />
+        <div
+          className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-accent"
+          style={{ left: `${playheadPct}%` }}
+        />
+      </div>
     </div>
   );
 }

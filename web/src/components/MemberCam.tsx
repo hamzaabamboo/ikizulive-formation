@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormationDocument, Member } from "@shared/schema/formation.ts";
 import { buildCropPath, sampleAt, CROP_ASPECT, type CropPath } from "../lib/cropPath";
 import { createYouTubeClock, type VideoClock } from "../lib/videoClock";
@@ -103,6 +103,8 @@ function YouTubeCrop({
   const hostRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
   const camRef = useRef<VideoClock | null>(null);
+  const [ready, setReady] = useState(false);
+  const [failed, setFailed] = useState(false);
   const playingRef = useRef(isPlaying);
   playingRef.current = isPlaying;
   const rateRef = useRef(playbackRate);
@@ -140,11 +142,16 @@ function YouTubeCrop({
         cam.seek(getTimeRef.current());
         if (playingRef.current) cam.play();
         camRef.current = cam;
+        setReady(true);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
     return () => {
       cancelled = true;
       camRef.current = null;
+      setReady(false);
+      setFailed(false);
       created?.destroy();
     };
   }, [mediaH, mediaW, videoId]);
@@ -197,6 +204,11 @@ function YouTubeCrop({
       >
         <div ref={hostRef} className="yt-host h-full w-full" />
       </div>
+      {!ready && (
+        <p role="status" className="absolute inset-0 flex items-center justify-center bg-black px-4 text-center text-sm text-soft">
+          {failed ? "Member cam failed to load. Deselect the member and pick again to retry." : "Loading member cam"}
+        </p>
+      )}
     </div>
   );
 }
@@ -219,8 +231,10 @@ export function MemberCam({
 
   if (!member || !path) {
     return (
-      <div className="flex h-full items-center justify-center text-sm text-mute">
-        {member ? `No footage of ${member.short_name}` : "Pick a member below"}
+      <div role="status" className="flex h-full items-center justify-center px-6 text-center text-sm text-soft">
+        {member
+          ? `No tracked footage of ${member.short_name} in this song. Pick another member.`
+          : "No member picked. Choose a member in the Focus member row to see a vertical crop that follows them."}
       </div>
     );
   }
@@ -250,8 +264,8 @@ export function MemberCam({
             playbackRate={playbackRate}
           />
         ) : (
-          <div className="flex h-full items-center justify-center px-4 text-center text-sm text-mute">
-            Load a video to see the member cam
+          <div role="status" className="flex h-full items-center justify-center px-4 text-center text-sm text-soft">
+            Load an .mp4 from the Files menu to see the member cam
           </div>
         )}
       </div>

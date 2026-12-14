@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { font, token, withAlpha } from "./theme";
 
 function drawFloorTextTexture(
   text: string,
@@ -63,7 +64,7 @@ export function buildStageFloor(
   const apron = new THREE.Mesh(
     new THREE.PlaneGeometry(42, 42),
     new THREE.MeshStandardMaterial({
-      color: "#0f0f10",
+      color: token("--color-ink"),
       roughness: 0.96,
       metalness: 0.04,
     }),
@@ -76,7 +77,7 @@ export function buildStageFloor(
   const deck = new THREE.Mesh(
     new THREE.BoxGeometry(widthM, 0.06, depthM),
     new THREE.MeshStandardMaterial({
-      color: "#1b1b1f",
+      color: token("--color-floor"),
       roughness: 0.84,
       metalness: 0.14,
     }),
@@ -94,7 +95,7 @@ export function buildStageFloor(
   const rimLine = new THREE.LineLoop(
     new THREE.BufferGeometry().setFromPoints(rimPts),
     new THREE.LineBasicMaterial({
-      color: "#8b8b93",
+      color: token("--color-mute"),
       transparent: true,
       opacity: 0.5,
     }),
@@ -107,7 +108,7 @@ export function buildStageFloor(
       new THREE.Vector3(halfW, 0.005, 0),
     ]),
     new THREE.LineBasicMaterial({
-      color: "#ececef",
+      color: token("--color-fg"),
       transparent: true,
       opacity: 0.6,
     }),
@@ -135,7 +136,7 @@ export function buildStageFloor(
     const gridLines = new THREE.LineSegments(
       gridGeo,
       new THREE.LineBasicMaterial({
-        color: "#94a3b8",
+        color: token("--color-mute"),
         transparent: true,
         opacity: 0.16,
       }),
@@ -149,7 +150,7 @@ export function buildStageFloor(
       new THREE.Vector3(0, 0.004, -depthM),
     ]),
     new THREE.LineDashedMaterial({
-      color: "#e2e8f0",
+      color: token("--color-soft"),
       dashSize: 0.24,
       gapSize: 0.18,
       transparent: true,
@@ -165,8 +166,8 @@ export function buildStageFloor(
     const label = String(Math.abs(Math.round(m)));
     const texFront = drawFloorTextTexture(
       label,
-      isCenter ? "#f8fafc" : "rgba(161, 161, 170, 0.9)",
-      isCenter ? "700 44px Inter, sans-serif" : "600 38px Inter, sans-serif",
+      isCenter ? token("--color-fg") : withAlpha(token("--color-mute"), 0.9),
+      isCenter ? font(700, 44) : font(600, 38),
       128,
       96,
     );
@@ -203,8 +204,8 @@ export function buildStageFloor(
     new THREE.MeshBasicMaterial({
       map: drawFloorTextTexture(
         "FRONT / CAMERA",
-        "rgba(56, 189, 248, 0.92)",
-        "700 32px Inter, sans-serif",
+        withAlpha(token("--color-soft"), 0.92),
+        font(700, 32),
         384,
         72,
       ),
@@ -221,8 +222,8 @@ export function buildStageFloor(
     new THREE.MeshBasicMaterial({
       map: drawFloorTextTexture(
         "BACK",
-        "rgba(161, 161, 170, 0.72)",
-        "700 30px Inter, sans-serif",
+        withAlpha(token("--color-mute"), 0.72),
+        font(700, 30),
         256,
         68,
       ),

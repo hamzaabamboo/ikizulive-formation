@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 export type PanelTab = "formation" | "3d" | "cam";
 
@@ -10,31 +10,65 @@ const TABS: ReadonlyArray<{ id: PanelTab; label: string }> = [
 
 interface SidePanelProps {
   render: (tab: PanelTab) => ReactNode;
+  members: ReactNode;
   footer: ReactNode;
 }
 
-export function SidePanel({ render, footer }: SidePanelProps) {
+export function SidePanel({ render, members, footer }: SidePanelProps) {
   const [tab, setTab] = useState<PanelTab>("formation");
+  const tabRefs = useRef<Record<PanelTab, HTMLButtonElement | null>>({
+    formation: null,
+    "3d": null,
+    cam: null,
+  });
+
+  const moveTab = (e: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const last = TABS.length - 1;
+    const target =
+      e.key === "ArrowRight" ? (index + 1) % TABS.length
+      : e.key === "ArrowLeft" ? (index + last) % TABS.length
+      : e.key === "Home" ? 0
+      : e.key === "End" ? last
+      : null;
+    if (target === null) return;
+    e.preventDefault();
+    const next = TABS[target].id;
+    setTab(next);
+    tabRefs.current[next]?.focus();
+  };
 
   return (
     <div className="flex min-h-0 flex-col gap-3">
-      <div role="tablist" className="flex gap-1.5">
-        {TABS.map(({ id, label }) => (
+      <div role="tablist" aria-label="Stage views" className="flex gap-1 border-b border-line">
+        {TABS.map(({ id, label }, index) => (
           <button
             key={id}
+            ref={(el) => {
+              tabRefs.current[id] = el;
+            }}
+            id={`tab-${id}`}
             type="button"
             role="tab"
             aria-selected={tab === id}
+            aria-controls="side-panel"
+            tabIndex={tab === id ? 0 : -1}
             onClick={() => setTab(id)}
-            className={`h-8 rounded-md px-3 text-xs transition ${
-              tab === id ? "bg-fg text-ink" : "bg-raised text-fg hover:bg-line"
-            }`}
+            onKeyDown={(e) => moveTab(e, index)}
+            className="btn tab"
           >
             {label}
           </button>
         ))}
       </div>
-      <div className="h-[320px] min-h-0 sm:h-[380px] lg:h-auto lg:flex-1">{render(tab)}</div>
+      <div
+        id="side-panel"
+        role="tabpanel"
+        aria-labelledby={`tab-${tab}`}
+        className="h-[320px] min-h-0 shell:h-auto shell:flex-1"
+      >
+        {render(tab)}
+      </div>
+      {members}
       {footer}
     </div>
   );

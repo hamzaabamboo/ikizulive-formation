@@ -9,6 +9,8 @@ import {
   type StageBounds,
   type TrailSample,
 } from "../lib/formationLookup";
+import { trackKeyAction } from "../lib/trackCycle";
+import { font, token, withAlpha } from "../lib/theme";
 
 interface StageRadarProps {
   doc: FormationDocument;
@@ -19,6 +21,7 @@ interface StageRadarProps {
   focusMemberId: string | null;
   selectedTrackId: number | null;
   mirror: boolean;
+  loading: boolean;
   onSelectTrack: (trackId: number | null) => void;
   className?: string;
 }
@@ -29,27 +32,22 @@ interface HitNode {
   py: number;
 }
 
-function hexToRgba(hex: string, alpha: number): string {
-  const clean = hex.replace("#", "");
-  if (clean.length !== 6) return `rgba(148, 163, 184, ${alpha})`;
-  const r = parseInt(clean.slice(0, 2), 16);
-  const g = parseInt(clean.slice(2, 4), 16);
-  const b = parseInt(clean.slice(4, 6), 16);
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-}
+const NO_DANCERS: DancerObservation[] = [];
 
 export function StageRadar({
   doc,
   stageBounds,
-  dancers,
+  dancers: observedDancers,
   trailsByTrack,
   memberById,
   focusMemberId,
   selectedTrackId,
   mirror,
+  loading,
   onSelectTrack,
   className = "",
 }: StageRadarProps) {
+  const dancers = loading ? NO_DANCERS : observedDancers;
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const hitNodesRef = useRef<HitNode[]>([]);
@@ -101,8 +99,8 @@ export function StageRadar({
         return originY + (1 - norm) * stageH;
       };
 
-      ctx.fillStyle = "#1b1b1f";
-      ctx.strokeStyle = "#2a2a2e";
+      ctx.fillStyle = token("--color-floor");
+      ctx.strokeStyle = token("--color-line");
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.roundRect(originX, originY, stageW, stageH, 8);
@@ -117,19 +115,15 @@ export function StageRadar({
         ctx.beginPath();
         ctx.moveTo(gx, originY);
         ctx.lineTo(gx, originY + stageH);
-        ctx.strokeStyle = isCenter
-          ? "rgba(236, 236, 239, 0.24)"
-          : "rgba(236, 236, 239, 0.06)";
+        ctx.strokeStyle = withAlpha(token("--color-fg"), isCenter ? 0.24 : 0.08);
         ctx.lineWidth = isCenter ? 1.25 : 1;
         if (isCenter) ctx.setLineDash([4, 4]);
         ctx.stroke();
         ctx.setLineDash([]);
 
         const numLabel = String(Math.abs(Math.round(m)));
-        ctx.font = isCenter
-          ? "700 11px Inter, sans-serif"
-          : "500 10px Inter, sans-serif";
-        ctx.fillStyle = isCenter ? "#ececef" : "#8b8b93";
+        ctx.font = isCenter ? font(700, 12) : font(500, 11);
+        ctx.fillStyle = isCenter ? token("--color-fg") : token("--color-mute");
         ctx.textAlign = "center";
         ctx.textBaseline = "top";
         ctx.fillText(numLabel, gx, originY + stageH + 6);
@@ -143,13 +137,13 @@ export function StageRadar({
         ctx.beginPath();
         ctx.moveTo(originX, gy);
         ctx.lineTo(originX + stageW, gy);
-        ctx.strokeStyle = "rgba(236, 236, 239, 0.05)";
+        ctx.strokeStyle = withAlpha(token("--color-fg"), 0.06);
         ctx.lineWidth = 1;
         ctx.stroke();
       }
 
-      ctx.font = "500 10px Inter, Hiragino Sans, Noto Sans JP, sans-serif";
-      ctx.fillStyle = "#8b8b93";
+      ctx.font = font(500, 11);
+      ctx.fillStyle = token("--color-mute");
       ctx.textAlign = "center";
       ctx.textBaseline = "bottom";
       ctx.fillText("Back", originX + stageW / 2, originY - 19);
@@ -163,7 +157,7 @@ export function StageRadar({
 
         const memberId = resolveMemberId(dancer, doc.track_member_map);
         const member = memberId ? memberById.get(memberId) : undefined;
-        const color = member?.color ?? "#94a3b8";
+        const color = member?.color ?? token("--color-mute");
         const isFocused = focusMemberId !== null && memberId === focusMemberId;
         const isDimmed = focusMemberId !== null && !isFocused;
 
@@ -175,7 +169,7 @@ export function StageRadar({
           ctx.beginPath();
           ctx.moveTo(toCanvasX(prev.x), toCanvasY(prev.y));
           ctx.lineTo(toCanvasX(curr.x), toCanvasY(curr.y));
-          ctx.strokeStyle = hexToRgba(color, segAlpha);
+          ctx.strokeStyle = withAlpha(color, segAlpha);
           ctx.lineWidth = isFocused ? 3.2 : 2.2;
           ctx.lineCap = "round";
           ctx.stroke();
@@ -207,7 +201,7 @@ export function StageRadar({
 
         const memberId = resolveMemberId(dancer, doc.track_member_map);
         const member = memberId ? memberById.get(memberId) : undefined;
-        const color = member?.color ?? "#94a3b8";
+        const color = member?.color ?? token("--color-mute");
         const isFocused = focusMemberId !== null && memberId === focusMemberId;
         const isDimmed = focusMemberId !== null && !isFocused;
         const isSelected = selectedTrackId === dancer.track_id;
@@ -224,7 +218,7 @@ export function StageRadar({
         if (isOccluded && !isSelected) {
           ctx.beginPath();
           ctx.arc(px, py, radius + 3.5, 0, Math.PI * 2);
-          ctx.strokeStyle = hexToRgba(color, 0.7);
+          ctx.strokeStyle = withAlpha(color, 0.7);
           ctx.lineWidth = 1.25;
           ctx.setLineDash([2.5, 2.5]);
           ctx.stroke();
@@ -234,7 +228,7 @@ export function StageRadar({
         if (isAirborne) {
           ctx.beginPath();
           ctx.arc(px, py, radius + 4.5 + jumpScale * 2, 0, Math.PI * 2);
-          ctx.strokeStyle = hexToRgba(color, 0.72);
+          ctx.strokeStyle = withAlpha(color, 0.72);
           ctx.lineWidth = 1.4;
           ctx.stroke();
         }
@@ -242,7 +236,7 @@ export function StageRadar({
         if (isSelected) {
           ctx.beginPath();
           ctx.arc(px, py, radius + 6.5, 0, Math.PI * 2);
-          ctx.strokeStyle = "#ececef";
+          ctx.strokeStyle = token("--color-fg");
           ctx.lineWidth = 2;
           ctx.setLineDash([3, 3]);
           ctx.stroke();
@@ -254,25 +248,25 @@ export function StageRadar({
         ctx.fill();
 
         const numText = member ? String(member.number) : String(dancer.track_id);
-        ctx.font = "700 9.5px Inter, sans-serif";
-        ctx.fillStyle = "#0f0f10";
+        ctx.font = font(700, 10);
+        ctx.fillStyle = token("--color-ink");
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(numText, px, py + 0.5);
 
         const label = member ? member.short_name : `#${dancer.track_id}`;
-        ctx.font = "600 11px Inter, Hiragino Sans, Noto Sans JP, sans-serif";
+        ctx.font = font(600, 12);
         const labelW = ctx.measureText(label).width + 10;
-        const labelH = 17;
+        const labelH = 18;
         const labelX = px - labelW / 2;
         const labelY = py + radius + 4;
 
-        ctx.fillStyle = "rgba(15, 15, 16, 0.8)";
+        ctx.fillStyle = withAlpha(token("--color-ink"), 0.8);
         ctx.beginPath();
         ctx.roundRect(labelX, labelY, labelW, labelH, 4);
         ctx.fill();
 
-        ctx.fillStyle = isSelected ? "#ececef" : color;
+        ctx.fillStyle = isSelected ? token("--color-fg") : color;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(label, px, labelY + labelH / 2 + 0.5);
@@ -317,10 +311,34 @@ export function StageRadar({
     onSelectTrack(closestTrack);
   };
 
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLCanvasElement>) => {
+    const action = trackKeyAction(e.key, dancers, selectedTrackId, mirror);
+    if (!action.handled) return;
+    e.preventDefault();
+    onSelectTrack(action.trackId ?? null);
+  };
+
+  const hasDancers = dancers.some((d) => d.visible !== false);
+
   return (
     <section className={`flex min-h-0 flex-col ${className}`}>
-      <div ref={containerRef} className="relative min-h-0 flex-1 overflow-hidden rounded-lg bg-surface">
-        <canvas ref={canvasRef} onClick={handleClick} className="h-full w-full cursor-pointer" />
+      <div ref={containerRef} className="relative min-h-0 flex-1 overflow-hidden rounded-lg border border-line bg-surface">
+        <canvas
+          ref={canvasRef}
+          onClick={handleClick}
+          onKeyDown={handleKeyDown}
+          tabIndex={0}
+          role="group"
+          aria-label="Formation view. Left and right arrows pick a dancer, Escape clears."
+          className="h-full w-full cursor-pointer -outline-offset-2"
+        />
+        {!hasDancers && (
+          <p role="status" className="pointer-events-none absolute inset-x-6 top-1/2 -translate-y-1/2 text-center text-sm text-soft">
+            {loading
+              ? "Loading formation data"
+              : "No dancers tracked at this moment. Seek to a part of the song with tracked dancers, or load a formation .json from the Files menu."}
+          </p>
+        )}
       </div>
     </section>
   );

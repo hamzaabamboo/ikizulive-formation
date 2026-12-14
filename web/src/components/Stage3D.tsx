@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Focus, RotateCcw } from "lucide-react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type {
@@ -24,8 +23,9 @@ import {
 import { H36M } from "../lib/pose3d";
 import { buildCompleteSkeleton3D, presentationDancers } from "../lib/stablePose";
 import { buildStageFloor, disposeGroupResources } from "../lib/stageFloor3d";
-
-export type CameraPreset = "front" | "iso" | "top" | "focus";
+import { font, token, withAlpha } from "../lib/theme";
+import { ORBIT_KEY_MOVES, orbitCamera, type OrbitMove } from "../lib/cameraOrbit";
+import { CameraToolbar, type CameraPreset } from "./CameraToolbar";
 
 interface Stage3DProps {
   doc: FormationDocument;
@@ -84,22 +84,22 @@ function redrawLabelCanvas(
   const h = canvas.height;
   ctx.clearRect(0, 0, w, h);
 
-  ctx.font = "700 28px Inter, Hiragino Sans, Noto Sans JP, sans-serif";
+  ctx.font = font(700, 28);
   const textW = ctx.measureText(text).width;
   const pillW = Math.min(w - 12, Math.max(108, textW + 44));
   const pillH = 60;
   const x = (w - pillW) / 2;
   const y = (h - pillH) / 2;
 
-  ctx.fillStyle = "rgba(15, 15, 16, 0.86)";
-  ctx.strokeStyle = isSelected ? "#ffffff" : color;
+  ctx.fillStyle = withAlpha(token("--color-ink"), 0.86);
+  ctx.strokeStyle = isSelected ? token("--color-fg") : color;
   ctx.lineWidth = isSelected ? 5 : isFocused ? 4 : 0;
   ctx.beginPath();
   ctx.roundRect(x, y, pillW, pillH, 16);
   ctx.fill();
   ctx.stroke();
 
-  ctx.fillStyle = isSelected ? "#ffffff" : color;
+  ctx.fillStyle = isSelected ? token("--color-fg") : color;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText(text, w / 2, h / 2 + 1);
@@ -226,13 +226,28 @@ export function Stage3D({
     [computePresetTween],
   );
 
+  const orbit = useCallback((move: OrbitMove) => {
+    const camera = cameraRef.current;
+    const controls = controlsRef.current;
+    if (!camera || !controls) return;
+    cameraTweenRef.current = null;
+    orbitCamera(camera, controls, move);
+  }, []);
+
+  const handleOrbitKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const move = ORBIT_KEY_MOVES[e.key];
+    if (!move) return;
+    e.preventDefault();
+    orbit(move);
+  };
+
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color("#0f0f10");
-    scene.fog = new THREE.Fog("#0f0f10", 18, 38);
+    scene.background = new THREE.Color(token("--color-ink"));
+    scene.fog = new THREE.Fog(token("--color-ink"), 18, 38);
 
     const rect = container.getBoundingClientRect();
     const width = Math.max(1, rect.width);
@@ -259,9 +274,10 @@ export function Stage3D({
     renderer.domElement.style.touchAction = "none";
     container.appendChild(renderer.domElement);
 
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.copy(initial.target);
-    controls.enableDamping = true;
+    controls.enableDamping = !reducedMotion;
     controls.dampingFactor = 0.08;
     controls.minDistance = 2.0;
     controls.maxDistance = 24;
@@ -274,9 +290,9 @@ export function Stage3D({
     };
     controls.addEventListener("start", onControlStart);
 
-    const ambientLight = new THREE.AmbientLight("#dbeafe", 0.52);
-    const hemiLight = new THREE.HemisphereLight("#e0f2fe", "#0f172a", 0.62);
-    const keyLight = new THREE.DirectionalLight("#fffbf2", 1.45);
+    const ambientLight = new THREE.AmbientLight(token("--color-fg"), 0.52);
+    const hemiLight = new THREE.HemisphereLight(token("--color-fg"), token("--color-ink"), 0.62);
+    const keyLight = new THREE.DirectionalLight(token("--color-fg"), 1.45);
     keyLight.position.set(4.5, 11, 5.5);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(2048, 2048);
@@ -285,9 +301,9 @@ export function Stage3D({
     keyLight.shadow.bias = -0.0004;
     keyLight.shadow.normalBias = 0.02;
 
-    const rimLight = new THREE.DirectionalLight("#cfd6e6", 0.4);
+    const rimLight = new THREE.DirectionalLight(token("--color-soft"), 0.4);
     rimLight.position.set(-6, 5, -8);
-    const fillLight = new THREE.DirectionalLight("#e2e8f0", 0.34);
+    const fillLight = new THREE.DirectionalLight(token("--color-soft"), 0.34);
     fillLight.position.set(0, 3, 9);
     scene.add(
       ambientLight,
@@ -381,7 +397,7 @@ export function Stage3D({
 
       const tween = cameraTweenRef.current;
       if (tween) {
-        const blend = 1 - Math.exp(-8.5 * dt);
+        const blend = reducedMotion ? 1 : 1 - Math.exp(-8.5 * dt);
         camera.position.lerp(tween.pos, blend);
         controls.target.lerp(tween.target, blend);
         if (
@@ -491,7 +507,7 @@ export function Stage3D({
       root.add(shadowMesh);
 
       const ringMaterial = new THREE.MeshBasicMaterial({
-        color: "#ffffff",
+        color: token("--color-fg"),
         transparent: true,
         opacity: 0.9,
         side: THREE.DoubleSide,
@@ -503,7 +519,7 @@ export function Stage3D({
       root.add(ringMesh);
 
       const dropLineMaterial = new THREE.LineBasicMaterial({
-        color: "#ffffff",
+        color: token("--color-fg"),
         transparent: true,
         opacity: 0.45,
       });
@@ -534,7 +550,7 @@ export function Stage3D({
       );
       trailGeo.setDrawRange(0, 0);
       const trailMaterial = new THREE.LineBasicMaterial({
-        color: "#94a3b8",
+        color: token("--color-mute"),
         transparent: true,
         opacity: 0.55,
       });
@@ -581,7 +597,7 @@ export function Stage3D({
 
       const memberId = resolveMemberId(dancer, doc.track_member_map);
       const member = memberId ? memberById.get(memberId) : undefined;
-      const colorHex = member?.color ?? "#94a3b8";
+      const colorHex = member?.color ?? token("--color-mute");
       const isFocused = focusMemberId !== null && memberId === focusMemberId;
       const isDimmed = focusMemberId !== null && !isFocused;
       const isSelected = selectedTrackId === dancer.track_id;
@@ -613,7 +629,7 @@ export function Stage3D({
 
       if (isSelected || isFocused) {
         rig.ringMesh.visible = true;
-        rig.ringMaterial.color.set(isSelected ? "#ffffff" : colorHex);
+        rig.ringMaterial.color.set(isSelected ? token("--color-fg") : colorHex);
         rig.ringMaterial.opacity = isSelected ? 0.95 : 0.8;
         const rScale = isFocused ? 1.25 : 1.08;
         rig.ringMesh.scale.set(rScale, 1, rScale);
@@ -751,52 +767,22 @@ export function Stage3D({
     stageBounds.minY,
   ]);
 
-  const presetButtons: ReadonlyArray<{
-    id: CameraPreset;
-    label: string;
-  }> = [
-    { id: "front", label: "Front" },
-    { id: "iso", label: "Iso" },
-    { id: "top", label: "Top" },
-  ];
-
   return (
     <section className={`flex min-h-0 flex-col ${className}`}>
-      <div className="flex items-center gap-1.5 pb-2">
-        {presetButtons.map((preset) => (
-          <button
-            key={preset.id}
-            type="button"
-            onClick={() => handleSelectPreset(preset.id)}
-            className={`h-7 rounded-md px-2.5 text-xs transition ${
-              activePreset === preset.id
-                ? "bg-fg text-ink"
-                : "bg-raised text-fg hover:bg-line"
-            }`}
-          >
-            {preset.label}
-          </button>
-        ))}
-        <button
-          type="button"
-          onClick={() => handleSelectPreset("focus")}
-          className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs transition ${
-            activePreset === "focus" ? "bg-fg text-ink" : "bg-raised text-fg hover:bg-line"
-          }`}
-          title={
-            focusMemberId
-              ? "Orbit around focused member"
-              : "Center stage (select a member chip to track)"
-          }
-        >
-          {focusMemberId ? <Focus className="h-3 w-3" /> : <RotateCcw className="h-3 w-3" />}
-          Focus
-        </button>
-      </div>
+      <CameraToolbar
+        activePreset={activePreset}
+        focusMemberId={focusMemberId}
+        onSelectPreset={handleSelectPreset}
+        onOrbit={orbit}
+      />
 
       <div
         ref={containerRef}
-        className="relative min-h-0 flex-1 touch-none cursor-grab overflow-hidden rounded-lg bg-ink active:cursor-grabbing"
+        tabIndex={0}
+        role="group"
+        aria-label="3D stage. Arrow keys orbit, plus and minus zoom."
+        onKeyDown={handleOrbitKey}
+        className="relative min-h-0 flex-1 touch-none cursor-grab overflow-hidden rounded-lg border border-line bg-ink -outline-offset-2 active:cursor-grabbing"
       />
     </section>
   );

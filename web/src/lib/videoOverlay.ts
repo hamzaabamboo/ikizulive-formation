@@ -5,6 +5,7 @@ import {
   type Member,
 } from "@shared/schema/formation.ts";
 import { resolveMemberId } from "./formationLookup";
+import { font, token, withAlpha } from "./theme";
 
 export interface ContainRect {
   x: number;
@@ -27,9 +28,6 @@ export interface OverlayState {
   focusMemberId: string | null;
   selectedTrackId: number | null;
 }
-
-const FALLBACK_COLOR = "#94a3b8";
-const LABEL_FONT = "500 11px Inter, Hiragino Sans, Noto Sans JP, sans-serif";
 
 export function computeContainRect(
   boxW: number,
@@ -89,7 +87,7 @@ export function drawOverlay(
     if (dancer.visible === false || dancer.occluded) continue;
     const memberId = resolveMemberId(dancer, doc.track_member_map);
     const member = memberId ? memberById.get(memberId) : undefined;
-    const color = member?.color ?? FALLBACK_COLOR;
+    const color = member?.color ?? token("--color-mute");
     const isFocused = focusMemberId !== null && memberId === focusMemberId;
     const isDimmed = focusMemberId !== null && !isFocused;
     const isSelected = selectedTrackId === dancer.track_id;
@@ -126,7 +124,7 @@ export function drawOverlay(
     ctx.fillStyle = color;
     ctx.fill();
     if (isSelected) {
-      ctx.strokeStyle = "#ececef";
+      ctx.strokeStyle = token("--color-fg");
       ctx.lineWidth = 2;
       ctx.stroke();
     }
@@ -146,13 +144,13 @@ export function drawOverlay(
       ctx.lineTo(fx + 10, fy);
       ctx.stroke();
       if (dancer.anchor) {
-        ctx.font = "500 9px Inter, Hiragino Sans, Noto Sans JP, sans-serif";
+        ctx.font = font(500, 10);
         const anchorW = ctx.measureText(dancer.anchor).width + 8;
-        ctx.fillStyle = "rgba(15, 15, 16, 0.75)";
+        ctx.fillStyle = withAlpha(token("--color-ink"), 0.75);
         ctx.beginPath();
         ctx.roundRect(fx - anchorW / 2, fy + 10, anchorW, 13, 3);
         ctx.fill();
-        ctx.fillStyle = "rgba(236, 236, 239, 0.85)";
+        ctx.fillStyle = withAlpha(token("--color-fg"), 0.85);
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(dancer.anchor, fx, fy + 16.5);
@@ -165,18 +163,18 @@ export function drawOverlay(
     const by = map.y(y1);
 
     const label = member ? member.short_name : `#${dancer.track_id}`;
-    ctx.font = LABEL_FONT;
+    ctx.font = font(500, 12);
     const pillW = ctx.measureText(label).width + 12;
     const pillH = 18;
     const pillX = bx + bw / 2 - pillW / 2;
     const pillY = Math.max(fit.y + 4, by - pillH - 4);
 
-    ctx.fillStyle = "rgba(15, 15, 16, 0.78)";
+    ctx.fillStyle = withAlpha(token("--color-ink"), 0.78);
     ctx.beginPath();
     ctx.roundRect(pillX, pillY, pillW, pillH, 9);
     ctx.fill();
     if (isSelected) {
-      ctx.strokeStyle = "#ececef";
+      ctx.strokeStyle = token("--color-fg");
       ctx.lineWidth = 1.2;
       ctx.stroke();
     }

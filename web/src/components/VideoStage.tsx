@@ -14,6 +14,7 @@ import {
   type VideoClock,
   type VideoClockHandlers,
 } from "../lib/videoClock";
+import { trackKeyAction } from "../lib/trackCycle";
 
 interface VideoStageProps {
   source: VideoSource;
@@ -30,7 +31,7 @@ interface VideoStageProps {
   onError: (message: string) => void;
   onToggleOverlay: () => void;
   onTogglePlay: () => void;
-  onSelectTrack: (trackId: number) => void;
+  onSelectTrack: (trackId: number | null) => void;
   onPickVideoFile: () => void;
 }
 
@@ -123,7 +124,7 @@ export function VideoStage({
       if (!ctx) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, rect.width, rect.height);
-      if (!showOverlay) return;
+      if (!showOverlay || (source.kind === "none" && loading)) return;
       drawOverlay(ctx, geometryOf(rect), {
         doc,
         dancers,
@@ -149,7 +150,7 @@ export function VideoStage({
     const ro = new ResizeObserver(draw);
     ro.observe(box);
     return () => ro.disconnect();
-  }, [dancers, doc, focusMemberId, memberById, mirror, selectedTrackId, showOverlay]);
+  }, [dancers, doc, focusMemberId, loading, memberById, mirror, selectedTrackId, showOverlay, source.kind]);
 
   const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const box = boxRef.current;
@@ -170,6 +171,19 @@ export function VideoStage({
     );
     if (track !== null) onSelectTrack(track);
     else onTogglePlay();
+  };
+
+  const handleCanvasKeyDown = (e: React.KeyboardEvent<HTMLCanvasElement>) => {
+    if (e.key === " " || e.key === "Enter") {
+      e.preventDefault();
+      onTogglePlay();
+      return;
+    }
+    if (!showOverlay) return;
+    const action = trackKeyAction(e.key, dancers, selectedTrackId, mirror);
+    if (!action.handled) return;
+    e.preventDefault();
+    onSelectTrack(action.trackId ?? null);
   };
 
   return (
@@ -194,17 +208,18 @@ export function VideoStage({
       </div>
 
       {source.kind === "none" && (
-        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black px-6 text-center">
-          <p className="text-sm text-mute">
-            {loading ? "Loading song" : "No video. Stage views run on the demo clock."}
+        <div
+          role="status"
+          className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black px-6 text-center"
+        >
+          <p className="text-sm text-soft">
+            {loading
+              ? "Loading song"
+              : "No video loaded. Stage views run on the demo clock. Load an .mp4 to see the footage."}
           </p>
           {!loading && (
-            <button
-              type="button"
-              onClick={onPickVideoFile}
-              className="inline-flex h-8 items-center gap-2 rounded-md bg-raised px-3 text-xs text-fg hover:bg-line"
-            >
-              <Upload className="h-3.5 w-3.5" />
+            <button type="button" onClick={onPickVideoFile} className="btn btn-secondary">
+              <Upload className="h-4 w-4" aria-hidden="true" />
               Load .mp4
             </button>
           )}
@@ -214,7 +229,11 @@ export function VideoStage({
       <canvas
         ref={canvasRef}
         onClick={handleCanvasClick}
-        className={`absolute inset-0 h-full w-full ${
+        onKeyDown={handleCanvasKeyDown}
+        tabIndex={source.kind === "none" ? -1 : 0}
+        role="group"
+        aria-label="Video. Space plays or pauses. Left and right arrows pick a dancer, Escape clears."
+        className={`absolute inset-0 h-full w-full -outline-offset-2 ${
           source.kind === "none" ? "pointer-events-none" : showOverlay ? "cursor-crosshair" : "cursor-pointer"
         }`}
       />
@@ -223,11 +242,9 @@ export function VideoStage({
         type="button"
         onClick={onToggleOverlay}
         aria-pressed={showOverlay}
-        className={`absolute right-2 top-2 inline-flex h-7 items-center gap-1.5 rounded-md bg-black/60 px-2.5 text-xs backdrop-blur-sm hover:bg-black/80 ${
-          showOverlay ? "text-accent" : "text-fg"
-        }`}
+        className="btn btn-secondary absolute right-2 top-2 bg-black/60 backdrop-blur-sm hover:!bg-black/80"
       >
-        {showOverlay ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+        {showOverlay ? <Eye className="h-4 w-4" aria-hidden="true" /> : <EyeOff className="h-4 w-4" aria-hidden="true" />}
         Overlay
       </button>
     </div>

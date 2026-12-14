@@ -31,7 +31,7 @@ export function TrackAssignBar({
   const expanded = open || selectedTrackId !== null;
 
   return (
-    <section className="border-t border-line pt-2">
+    <section className="border-t border-line pt-1">
       <button
         type="button"
         onClick={() => {
@@ -39,17 +39,17 @@ export function TrackAssignBar({
           setOpen(!expanded);
         }}
         aria-expanded={expanded}
-        className="flex h-7 w-full items-center justify-between gap-2 text-left text-xs text-mute hover:text-fg"
+        className="btn btn-quiet w-full justify-between text-left"
       >
         <span>
           Tracks ({visibleTrackIds.length})
           {selectedTrackId !== null ? ` · mapping #${selectedTrackId}` : " · assign members"}
         </span>
-        <ChevronDown className={`h-4 w-4 transition-transform ${expanded ? "rotate-180" : ""}`} />
+        <ChevronDown className={`h-4 w-4 transition-transform ${expanded ? "rotate-180" : ""}`} aria-hidden="true" />
       </button>
 
       {expanded && (
-        <div className="mt-2 flex max-h-40 flex-col gap-2 overflow-y-auto">
+        <div className="mt-2 flex max-h-44 flex-col gap-2 overflow-y-auto">
           <div className="flex flex-wrap items-center gap-1.5">
             {visibleTrackIds.map((tid) => {
               const memberId = doc.track_member_map[String(tid)] ?? null;
@@ -60,15 +60,14 @@ export function TrackAssignBar({
                   key={tid}
                   type="button"
                   onClick={() => onSelectTrack(isSelected ? null : tid)}
-                  className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs transition ${
-                    isSelected ? "bg-fg text-ink" : "bg-raised text-fg hover:bg-line"
-                  }`}
+                  aria-pressed={isSelected}
+                  className="btn btn-secondary px-2.5"
                 >
                   <span
-                    className="h-2 w-2 rounded-full"
-                    style={{ backgroundColor: member?.color ?? "#5a5a62" }}
+                    className="h-2.5 w-2.5 rounded-full bg-mute"
+                    style={member ? { backgroundColor: member.color } : undefined}
                   />
-                  <span className="tabular-nums opacity-60">#{tid}</span>
+                  <span className="tabular-nums text-soft">#{tid}</span>
                   {member ? member.short_name : "Unassigned"}
                 </button>
               );
@@ -77,7 +76,7 @@ export function TrackAssignBar({
               <button
                 type="button"
                 onClick={() => setShowAll((v) => !v)}
-                className="h-7 rounded-md px-2 text-xs text-mute hover:text-fg"
+                className="btn btn-quiet"
               >
                 {showAll ? `On frame (${activeTrackIds.length})` : `All (${trackIds.length})`}
               </button>
@@ -86,7 +85,7 @@ export function TrackAssignBar({
 
           {selectedTrackId !== null && (
             <div className="flex flex-wrap items-center gap-1.5 border-t border-line pt-2">
-              <span className="mr-1 text-xs text-mute">
+              <span className="mr-1 text-sm text-soft">
                 Map track #{selectedTrackId} to
               </span>
               {roster.map((member) => {
@@ -99,11 +98,10 @@ export function TrackAssignBar({
                       onAssignMember(selectedTrackId, member.id);
                       onSelectTrack(null);
                     }}
-                    className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs transition ${
-                      isAssignedHere ? "bg-fg text-ink" : "bg-raised text-fg hover:bg-line"
-                    }`}
+                    aria-pressed={isAssignedHere}
+                    className="btn btn-secondary px-2.5"
                   >
-                    <span className="h-2 w-2 rounded-full" style={{ backgroundColor: member.color }} />
+                    <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: member.color }} />
                     {member.short_name}
                   </button>
                 );
@@ -114,7 +112,7 @@ export function TrackAssignBar({
                   onAssignMember(selectedTrackId, null);
                   onSelectTrack(null);
                 }}
-                className="h-7 rounded-md px-2 text-xs text-mute hover:text-fg"
+                className="btn btn-quiet"
               >
                 Unassign
               </button>
@@ -122,9 +120,9 @@ export function TrackAssignBar({
                 type="button"
                 onClick={() => onSelectTrack(null)}
                 aria-label="Close track assignment"
-                className="ml-auto inline-flex h-7 w-7 items-center justify-center rounded-md text-mute hover:text-fg"
+                className="btn btn-quiet ml-auto px-0"
               >
-                <X className="h-3.5 w-3.5" />
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
           )}

@@ -71,7 +71,9 @@ export function useFormationSource(callbacks: SourceCallbacks) {
         callbacksRef.current.onDocumentReplaced("song");
       } catch (err) {
         if (token === loadTokenRef.current) {
-          setLoadError(err instanceof Error ? err.message : "Could not load song");
+          setLoadError(
+            `Could not load "${entry.title}"${err instanceof Error ? ` (${err.message})` : ""}. Check the connection and pick the song again.`,
+          );
         }
       } finally {
         if (token === loadTokenRef.current) setLoading(false);
