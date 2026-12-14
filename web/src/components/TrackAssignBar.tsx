@@ -49,8 +49,8 @@ export function TrackAssignBar({
       </button>
 
       {expanded && (
-        <div className="mt-2 flex max-h-44 flex-col gap-2 overflow-y-auto">
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div className="mt-2 flex flex-col gap-2">
+          <div className="flex max-h-24 flex-wrap items-center gap-1.5 overflow-y-auto">
             {visibleTrackIds.map((tid) => {
               const memberId = doc.track_member_map[String(tid)] ?? null;
               const member = memberId ? memberById.get(memberId) : undefined;

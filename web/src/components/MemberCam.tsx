@@ -13,6 +13,7 @@ interface MemberCamProps {
   roster: Member[];
   focusMemberId: string | null;
   mirror: boolean;
+  active: boolean;
 }
 
 const OUT_W = 360;
@@ -38,16 +39,19 @@ function CanvasCrop({
   fps,
   firstT,
   mirror,
+  active,
 }: {
   video: HTMLVideoElement;
   path: CropPath;
   fps: number;
   firstT: number;
   mirror: boolean;
+  active: boolean;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
+    if (!active) return;
     let raf = 0;
     const draw = () => {
       raf = requestAnimationFrame(draw);
@@ -69,7 +73,7 @@ function CanvasCrop({
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
-  }, [firstT, fps, mirror, path, video]);
+  }, [active, firstT, fps, mirror, path, video]);
 
   return (
     <canvas ref={canvasRef} width={OUT_W} height={OUT_H} className="h-full w-full object-contain" />
@@ -87,6 +91,7 @@ function YouTubeCrop({
   getTime,
   isPlaying,
   playbackRate,
+  active,
 }: {
   videoId: string;
   path: CropPath;
@@ -98,6 +103,7 @@ function YouTubeCrop({
   getTime: () => number;
   isPlaying: boolean;
   playbackRate: number;
+  active: boolean;
 }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const hostRef = useRef<HTMLDivElement>(null);
@@ -159,15 +165,16 @@ function YouTubeCrop({
   useEffect(() => {
     const cam = camRef.current;
     if (!cam) return;
-    if (isPlaying) cam.play();
+    if (isPlaying && active) cam.play();
     else cam.pause();
-  }, [isPlaying]);
+  }, [active, isPlaying, ready]);
 
   useEffect(() => {
     camRef.current?.setRate(playbackRate);
   }, [playbackRate]);
 
   useEffect(() => {
+    if (!active) return;
     let raf = 0;
     let lastSeek = 0;
     const frame = () => {
@@ -190,7 +197,7 @@ function YouTubeCrop({
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-  }, [fps, firstT, mediaH, mediaW, path]);
+  }, [active, fps, firstT, mediaH, mediaW, path]);
 
   return (
     <div
@@ -223,11 +230,16 @@ export function MemberCam({
   roster,
   focusMemberId,
   mirror,
+  active,
 }: MemberCamProps) {
+  const everActiveRef = useRef(false);
+  if (active) everActiveRef.current = true;
   const member = roster.find((m) => m.id === focusMemberId) ?? null;
   const path = useMemo(() => (member ? buildCropPath(doc, member.id) : null), [doc, member]);
   const fps = doc.video.fps || 30;
   const firstT = doc.frames[0]?.t ?? 0;
+
+  if (!everActiveRef.current) return null;
 
   if (!member || !path) {
     return (
@@ -248,7 +260,7 @@ export function MemberCam({
         style={{ aspectRatio: `${OUT_W} / ${OUT_H}`, boxShadow: `0 0 0 2px ${member.color}` }}
       >
         {fileVideo ? (
-          <CanvasCrop video={fileVideo} path={path} fps={fps} firstT={firstT} mirror={mirror} />
+          <CanvasCrop video={fileVideo} path={path} fps={fps} firstT={firstT} mirror={mirror} active={active} />
         ) : videoId ? (
           <YouTubeCrop
             key={videoId}
@@ -262,6 +274,7 @@ export function MemberCam({
             getTime={getTime}
             isPlaying={isPlaying}
             playbackRate={playbackRate}
+            active={active}
           />
         ) : (
           <div role="status" className="flex h-full items-center justify-center px-4 text-center text-sm text-soft">

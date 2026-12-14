@@ -21,7 +21,7 @@ export interface VideoClock {
 
 const YT_ERROR_MESSAGES: Record<number, string> = {
   2: "YouTube rejected the video id.",
-  5: "YouTube stopped playback inside this embedded player. Open the video on YouTube, or load a local .mp4 from the ⋯ menu.",
+  5: "YouTube stopped playback inside this embedded player. Open the video on YouTube, or load a local .mp4 from the Files menu.",
   100: "This video was removed or made private on YouTube.",
   101: "The owner does not allow this video to play outside YouTube.",
   150: "The owner does not allow this video to play outside YouTube.",

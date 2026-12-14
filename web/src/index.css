@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-@custom-variant shell (@media (min-width: 640px) and (min-height: 520px));
+@custom-variant shell (@media (min-width: 640px) and (min-height: 640px));
 @custom-variant fine (@media (hover: hover) and (pointer: fine));
 
 @theme {

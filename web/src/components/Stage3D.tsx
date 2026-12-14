@@ -11,20 +11,24 @@ import {
   type StageBounds,
   type TrailSample,
 } from "../lib/formationLookup";
+import { createMannequinGeometries, disposeMannequinGeometries } from "../lib/mannequin3d";
 import {
-  createMannequinGeometries,
-  createMannequinRig,
-  disposeMannequinGeometries,
-  disposeMannequinMaterials,
-  updateMannequinRig,
-  type MannequinGeometries,
-  type MannequinRig,
-} from "../lib/mannequin3d";
-import { H36M } from "../lib/pose3d";
-import { buildCompleteSkeleton3D, presentationDancers } from "../lib/stablePose";
+  createDancerRig,
+  disposeRig,
+  updateDancerRig,
+  type DancerRig,
+  type SharedRigGeometries,
+} from "../lib/dancerRig3d";
+import { presentationDancers } from "../lib/stablePose";
 import { buildStageFloor, disposeGroupResources } from "../lib/stageFloor3d";
-import { font, token, withAlpha } from "../lib/theme";
+import { token } from "../lib/theme";
 import { ORBIT_KEY_MOVES, orbitCamera, type OrbitMove } from "../lib/cameraOrbit";
+import { STAGE_FOV_DEG } from "../lib/cameraFit";
+import {
+  REFIT_PRESETS,
+  computePresetTween as computePresetTweenFor,
+  type CameraTween,
+} from "../lib/cameraPresets";
 import { CameraToolbar, type CameraPreset } from "./CameraToolbar";
 
 interface Stage3DProps {
@@ -37,84 +41,12 @@ interface Stage3DProps {
   focusMemberId: string | null;
   selectedTrackId: number | null;
   mirror: boolean;
+  active?: boolean;
   onSelectTrack: (trackId: number | null) => void;
   className?: string;
 }
 
-interface DancerRig {
-  trackId: number;
-  root: THREE.Group;
-  mannequin: MannequinRig;
-  shadowMesh: THREE.Mesh;
-  shadowMaterial: THREE.MeshBasicMaterial;
-  ringMesh: THREE.Mesh;
-  ringMaterial: THREE.MeshBasicMaterial;
-  dropLine: THREE.Line;
-  dropLineMaterial: THREE.LineBasicMaterial;
-  labelSprite: THREE.Sprite;
-  labelMaterial: THREE.SpriteMaterial;
-  labelTexture: THREE.CanvasTexture;
-  labelCanvas: HTMLCanvasElement;
-  lastLabelKey: string;
-  trailLine: THREE.Line;
-  trailGeo: THREE.BufferGeometry;
-  trailPositions: Float32Array;
-  trailMaterial: THREE.LineBasicMaterial;
-}
-
-interface CameraTween {
-  pos: THREE.Vector3;
-  target: THREE.Vector3;
-}
-
-const MAX_TRAIL_POINTS = 120;
 const TMP_DELTA = new THREE.Vector3();
-
-function redrawLabelCanvas(
-  canvas: HTMLCanvasElement,
-  text: string,
-  color: string,
-  isSelected: boolean,
-  isFocused: boolean,
-): void {
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
-
-  const w = canvas.width;
-  const h = canvas.height;
-  ctx.clearRect(0, 0, w, h);
-
-  ctx.font = font(700, 28);
-  const textW = ctx.measureText(text).width;
-  const pillW = Math.min(w - 12, Math.max(108, textW + 44));
-  const pillH = 60;
-  const x = (w - pillW) / 2;
-  const y = (h - pillH) / 2;
-
-  ctx.fillStyle = withAlpha(token("--color-ink"), 0.86);
-  ctx.strokeStyle = isSelected ? token("--color-fg") : color;
-  ctx.lineWidth = isSelected ? 5 : isFocused ? 4 : 0;
-  ctx.beginPath();
-  ctx.roundRect(x, y, pillW, pillH, 16);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = isSelected ? token("--color-fg") : color;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(text, w / 2, h / 2 + 1);
-}
-
-function disposeRig(rig: DancerRig): void {
-  disposeMannequinMaterials(rig.mannequin.materials);
-  rig.shadowMaterial.dispose();
-  rig.ringMaterial.dispose();
-  rig.dropLineMaterial.dispose();
-  rig.labelTexture.dispose();
-  rig.labelMaterial.dispose();
-  rig.trailGeo.dispose();
-  rig.trailMaterial.dispose();
-}
 
 export function Stage3D({
   doc,
@@ -126,6 +58,7 @@ export function Stage3D({
   focusMemberId,
   selectedTrackId,
   mirror,
+  active = true,
   onSelectTrack,
   className = "",
 }: Stage3DProps) {
@@ -142,13 +75,9 @@ export function Stage3D({
   const trailsGroupRef = useRef<THREE.Group | null>(null);
   const rigsRef = useRef<Map<number, DancerRig>>(new Map());
   const cameraTweenRef = useRef<CameraTween | null>(null);
+  const presetLockedRef = useRef<CameraPreset | null>("iso");
 
-  const sharedGeosRef = useRef<{
-    mannequin: MannequinGeometries;
-    shadow: THREE.CircleGeometry;
-    ring: THREE.RingGeometry;
-    dropLine: THREE.BufferGeometry;
-  } | null>(null);
+  const sharedGeosRef = useRef<SharedRigGeometries | null>(null);
 
   const onSelectTrackRef = useRef(onSelectTrack);
   onSelectTrackRef.current = onSelectTrack;
@@ -169,58 +98,15 @@ export function Stage3D({
   };
 
   const computePresetTween = useCallback(
-    (preset: CameraPreset): CameraTween => {
-      const {
-        doc: curDoc,
-        dancers: curDancers,
-        focusMemberId: curFocus,
-        mirror: curMirror,
-        stageBounds: curBounds,
-      } = latestFrameDataRef.current;
-      const widthM = curDoc.stage.width_m || 10;
-      const depthM = curDoc.stage.depth_m || 6;
-      const centerZ = -depthM / 2;
-
-      if (preset === "front") {
-        return {
-          pos: new THREE.Vector3(0, 2.5, Math.max(4.8, widthM * 0.62)),
-          target: new THREE.Vector3(0, 0.9, centerZ),
-        };
-      }
-      if (preset === "top") {
-        return {
-          pos: new THREE.Vector3(0, Math.max(10.5, widthM * 1.12), centerZ + 0.02),
-          target: new THREE.Vector3(0, 0, centerZ),
-        };
-      }
-      if (preset === "focus") {
-        const focusedDancer =
-          curFocus !== null
-            ? curDancers.find(
-                (d) => resolveMemberId(d, curDoc.track_member_map) === curFocus,
-              )
-            : undefined;
-        if (focusedDancer) {
-          const sx = curMirror ? -focusedDancer.x : focusedDancer.x;
-          const sz = -(focusedDancer.y - curBounds.minY);
-          const sy = focusedDancer.z ?? 0;
-          return {
-            pos: new THREE.Vector3(sx + 1.7, sy + 2.05, sz + 3.1),
-            target: new THREE.Vector3(sx, sy + 0.9, sz),
-          };
-        }
-      }
-      return {
-        pos: new THREE.Vector3(widthM * 0.62, 5.2, depthM * 0.72),
-        target: new THREE.Vector3(0, 0.75, centerZ),
-      };
-    },
+    (preset: CameraPreset, aspect = cameraRef.current?.aspect ?? 1.6): CameraTween =>
+      computePresetTweenFor(preset, aspect, latestFrameDataRef.current),
     [],
   );
 
   const handleSelectPreset = useCallback(
     (preset: CameraPreset) => {
       setActivePreset(preset);
+      presetLockedRef.current = preset;
       cameraTweenRef.current = computePresetTween(preset);
     },
     [computePresetTween],
@@ -231,6 +117,7 @@ export function Stage3D({
     const controls = controlsRef.current;
     if (!camera || !controls) return;
     cameraTweenRef.current = null;
+    presetLockedRef.current = null;
     orbitCamera(camera, controls, move);
   }, []);
 
@@ -247,14 +134,14 @@ export function Stage3D({
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(token("--color-ink"));
-    scene.fog = new THREE.Fog(token("--color-ink"), 18, 38);
+    scene.fog = new THREE.Fog(token("--color-ink"), 34, 90);
 
     const rect = container.getBoundingClientRect();
     const width = Math.max(1, rect.width);
     const height = Math.max(1, rect.height);
 
-    const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 80);
-    const initial = computePresetTween("iso");
+    const camera = new THREE.PerspectiveCamera(STAGE_FOV_DEG, width / height, 0.1, 120);
+    const initial = computePresetTween("iso", width / height);
     camera.position.copy(initial.pos);
 
     const renderer = new THREE.WebGLRenderer({
@@ -280,13 +167,14 @@ export function Stage3D({
     controls.enableDamping = !reducedMotion;
     controls.dampingFactor = 0.08;
     controls.minDistance = 2.0;
-    controls.maxDistance = 24;
+    controls.maxDistance = 48;
     controls.minPolarAngle = 0.05;
     controls.maxPolarAngle = Math.PI * 0.485;
     controls.update();
 
     const onControlStart = () => {
       cameraTweenRef.current = null;
+      presetLockedRef.current = null;
     };
     controls.addEventListener("start", onControlStart);
 
@@ -378,13 +266,19 @@ export function Stage3D({
     renderer.domElement.addEventListener("pointerdown", onPointerDown);
     renderer.domElement.addEventListener("pointerup", onPointerUp);
 
+    let visible = width > 1 && height > 1;
     const ro = new ResizeObserver((entries) => {
       for (const entry of entries) {
-        const w = Math.max(1, entry.contentRect.width);
-        const h = Math.max(1, entry.contentRect.height);
-        camera.aspect = w / h;
+        const { width: rawW, height: rawH } = entry.contentRect;
+        visible = rawW > 0 && rawH > 0;
+        if (!visible) continue;
+        camera.aspect = rawW / rawH;
         camera.updateProjectionMatrix();
-        renderer.setSize(w, h, false);
+        renderer.setSize(rawW, rawH, false);
+        const locked = presetLockedRef.current;
+        if (locked && REFIT_PRESETS.includes(locked)) {
+          cameraTweenRef.current = computePresetTween(locked, camera.aspect);
+        }
       }
     });
     ro.observe(container);
@@ -410,8 +304,10 @@ export function Stage3D({
         }
       }
 
-      controls.update();
-      renderer.render(scene, camera);
+      if (visible) {
+        controls.update();
+        renderer.render(scene, camera);
+      }
       rafId = requestAnimationFrame(animate);
     };
     rafId = requestAnimationFrame(animate);
@@ -486,100 +382,12 @@ export function Stage3D({
     const dancersGroup = dancersGroupRef.current;
     const trailsGroup = trailsGroupRef.current;
     const geos = sharedGeosRef.current;
-    if (!dancersGroup || !trailsGroup || !geos) return;
+    if (!active || !dancersGroup || !trailsGroup || !geos) return;
 
     const getOrCreateRig = (trackId: number): DancerRig => {
       const existing = rigsRef.current.get(trackId);
       if (existing) return existing;
-
-      const root = new THREE.Group();
-      const mannequin = createMannequinRig(geos.mannequin, trackId);
-      root.add(mannequin.figureGroup);
-
-      const shadowMaterial = new THREE.MeshBasicMaterial({
-        color: "#000000",
-        transparent: true,
-        opacity: 0.28,
-        depthWrite: false,
-      });
-      const shadowMesh = new THREE.Mesh(geos.shadow, shadowMaterial);
-      shadowMesh.position.y = 0.005;
-      root.add(shadowMesh);
-
-      const ringMaterial = new THREE.MeshBasicMaterial({
-        color: token("--color-fg"),
-        transparent: true,
-        opacity: 0.9,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      });
-      const ringMesh = new THREE.Mesh(geos.ring, ringMaterial);
-      ringMesh.position.y = 0.008;
-      ringMesh.visible = false;
-      root.add(ringMesh);
-
-      const dropLineMaterial = new THREE.LineBasicMaterial({
-        color: token("--color-fg"),
-        transparent: true,
-        opacity: 0.45,
-      });
-      const dropLine = new THREE.Line(geos.dropLine, dropLineMaterial);
-      dropLine.visible = false;
-      root.add(dropLine);
-
-      const labelCanvas = document.createElement("canvas");
-      labelCanvas.width = 320;
-      labelCanvas.height = 88;
-      const labelTexture = new THREE.CanvasTexture(labelCanvas);
-      labelTexture.colorSpace = THREE.SRGBColorSpace;
-      const labelMaterial = new THREE.SpriteMaterial({
-        map: labelTexture,
-        transparent: true,
-        depthTest: false,
-      });
-      const labelSprite = new THREE.Sprite(labelMaterial);
-      labelSprite.scale.set(0.95, 0.26, 1);
-      labelSprite.renderOrder = 10;
-      mannequin.figureGroup.add(labelSprite);
-
-      const trailPositions = new Float32Array(MAX_TRAIL_POINTS * 3);
-      const trailGeo = new THREE.BufferGeometry();
-      trailGeo.setAttribute(
-        "position",
-        new THREE.BufferAttribute(trailPositions, 3),
-      );
-      trailGeo.setDrawRange(0, 0);
-      const trailMaterial = new THREE.LineBasicMaterial({
-        color: token("--color-mute"),
-        transparent: true,
-        opacity: 0.55,
-      });
-      const trailLine = new THREE.Line(trailGeo, trailMaterial);
-      trailLine.frustumCulled = false;
-
-      dancersGroup.add(root);
-      trailsGroup.add(trailLine);
-
-      const rig: DancerRig = {
-        trackId,
-        root,
-        mannequin,
-        shadowMesh,
-        shadowMaterial,
-        ringMesh,
-        ringMaterial,
-        dropLine,
-        dropLineMaterial,
-        labelSprite,
-        labelMaterial,
-        labelTexture,
-        labelCanvas,
-        lastLabelKey: "",
-        trailLine,
-        trailGeo,
-        trailPositions,
-        trailMaterial,
-      };
+      const rig = createDancerRig(geos, trackId, dancersGroup, trailsGroup);
       rigsRef.current.set(trackId, rig);
       return rig;
     };
@@ -594,118 +402,17 @@ export function Stage3D({
       if (dancer.visible === false) continue;
       const rig = getOrCreateRig(dancer.track_id);
       rig.root.visible = true;
-
-      const memberId = resolveMemberId(dancer, doc.track_member_map);
-      const member = memberId ? memberById.get(memberId) : undefined;
-      const colorHex = member?.color ?? token("--color-mute");
-      const isFocused = focusMemberId !== null && memberId === focusMemberId;
-      const isDimmed = focusMemberId !== null && !isFocused;
-      const isSelected = selectedTrackId === dancer.track_id;
-      const isOccluded = Boolean(dancer.occluded);
-
-      const stageX = mirror ? -dancer.x : dancer.x;
-      const stageDepthZ = -(dancer.y - stageBounds.minY);
-      const jumpZ = Math.max(0, dancer.z ?? 0);
-      const isAirborne = dancer.is_airborne ?? jumpZ > 0.04;
-
-      rig.root.position.set(stageX, 0, stageDepthZ);
-      rig.mannequin.figureGroup.position.set(0, jumpZ, 0);
-
-      const skeleton = buildCompleteSkeleton3D(doc, dancer, shown.poseTime, mirror);
-      updateMannequinRig(
-        rig.mannequin,
-        skeleton,
-        memberId,
-        colorHex,
-        isFocused,
-        isDimmed,
-        isOccluded,
-      );
-
-      const shadowScale = Math.max(0.16, 0.34 * (1 - jumpZ * 0.65));
-      rig.shadowMesh.scale.set(shadowScale, 1, shadowScale);
-      rig.shadowMaterial.opacity =
-        (isDimmed ? 0.1 : 0.28) * Math.max(0.28, 1 - jumpZ * 0.65);
-
-      if (isSelected || isFocused) {
-        rig.ringMesh.visible = true;
-        rig.ringMaterial.color.set(isSelected ? token("--color-fg") : colorHex);
-        rig.ringMaterial.opacity = isSelected ? 0.95 : 0.8;
-        const rScale = isFocused ? 1.25 : 1.08;
-        rig.ringMesh.scale.set(rScale, 1, rScale);
-      } else if (isAirborne && !isDimmed) {
-        rig.ringMesh.visible = true;
-        rig.ringMaterial.color.set(colorHex);
-        rig.ringMaterial.opacity = 0.45;
-        rig.ringMesh.scale.set(0.88, 1, 0.88);
-      } else if (isOccluded) {
-        rig.ringMesh.visible = true;
-        rig.ringMaterial.color.set(colorHex);
-        rig.ringMaterial.opacity = isDimmed ? 0.16 : 0.62;
-        rig.ringMesh.scale.set(0.95, 1, 0.95);
-      } else {
-        rig.ringMesh.visible = false;
-      }
-
-      if (isAirborne && jumpZ > 0.04) {
-        rig.dropLine.visible = true;
-        rig.dropLine.scale.set(1, jumpZ, 1);
-        rig.dropLineMaterial.color.set(colorHex);
-        rig.dropLineMaterial.opacity = isDimmed ? 0.12 : 0.48;
-      } else {
-        rig.dropLine.visible = false;
-      }
-
-      const labelText = member
-        ? `${member.number} ${member.short_name}`
-        : `#${dancer.track_id}`;
-      const labelKey = `${labelText}|${colorHex}|${isSelected ? 1 : 0}|${isFocused ? 1 : 0}`;
-      if (rig.lastLabelKey !== labelKey) {
-        redrawLabelCanvas(
-          rig.labelCanvas,
-          labelText,
-          colorHex,
-          isSelected,
-          isFocused,
-        );
-        rig.labelTexture.needsUpdate = true;
-        rig.lastLabelKey = labelKey;
-      }
-      const anchorJoint = skeleton.jointVisible[H36M.HEAD_TOP]
-        ? skeleton.headCenter
-        : skeleton.jointVisible[H36M.THORAX]
-          ? skeleton.joints[H36M.THORAX]
-          : skeleton.jointVisible[H36M.PELVIS]
-            ? skeleton.joints[H36M.PELVIS]
-            : ([0, 0.85, 0] as const);
-      rig.labelSprite.position.set(
-        anchorJoint[0],
-        anchorJoint[1] + 0.3,
-        anchorJoint[2],
-      );
-      rig.labelMaterial.opacity = isDimmed ? 0.25 : 1;
-
-      const trail = trailsByTrack.get(dancer.track_id);
-      if (trail && trail.length >= 2) {
-        const count = Math.min(MAX_TRAIL_POINTS, trail.length);
-        const startIdx = trail.length - count;
-        for (let i = 0; i < count; i++) {
-          const sample = trail[startIdx + i];
-          const tx = mirror ? -sample.x : sample.x;
-          const tz = -(sample.y - stageBounds.minY);
-          rig.trailPositions[i * 3] = tx;
-          rig.trailPositions[i * 3 + 1] = 0.012;
-          rig.trailPositions[i * 3 + 2] = tz;
-        }
-        const posAttr = rig.trailGeo.getAttribute(
-          "position",
-        ) as THREE.BufferAttribute;
-        posAttr.needsUpdate = true;
-        rig.trailGeo.setDrawRange(0, count);
-        rig.trailMaterial.color.set(colorHex);
-        rig.trailMaterial.opacity = isDimmed ? 0.09 : isFocused ? 0.85 : 0.48;
-        rig.trailLine.visible = true;
-      }
+      updateDancerRig(rig, {
+        dancer,
+        doc,
+        poseTime: shown.poseTime,
+        memberById,
+        focusMemberId,
+        selectedTrackId,
+        mirror,
+        stageBounds,
+        trail: trailsByTrack.get(dancer.track_id),
+      });
     }
 
     if (rigsRef.current.size > 48) {
@@ -719,6 +426,7 @@ export function Stage3D({
       }
     }
   }, [
+    active,
     dancers,
     doc,
     timeSec,

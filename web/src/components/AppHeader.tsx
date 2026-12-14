@@ -27,6 +27,7 @@ export function AppHeader({
 }: AppHeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -34,7 +35,9 @@ export function AppHeader({
       if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setMenuOpen(false);
+      if (e.key !== "Escape") return;
+      setMenuOpen(false);
+      triggerRef.current?.focus();
     };
     document.addEventListener("pointerdown", onPointer);
     document.addEventListener("keydown", onKey);
@@ -76,6 +79,7 @@ export function AppHeader({
 
       <div ref={menuRef} className="relative shrink-0">
         <button
+          ref={triggerRef}
           type="button"
           onClick={() => setMenuOpen((v) => !v)}
           aria-expanded={menuOpen}
@@ -92,6 +96,7 @@ export function AppHeader({
                 type="button"
                 onClick={() => {
                   setMenuOpen(false);
+                  triggerRef.current?.focus();
                   run();
                 }}
                 className="btn btn-quiet justify-start gap-2.5 text-left"

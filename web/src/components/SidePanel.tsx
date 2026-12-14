@@ -9,7 +9,7 @@ const TABS: ReadonlyArray<{ id: PanelTab; label: string }> = [
 ];
 
 interface SidePanelProps {
-  render: (tab: PanelTab) => ReactNode;
+  render: (tab: PanelTab, active: boolean) => ReactNode;
   members: ReactNode;
   footer: ReactNode;
 }
@@ -38,7 +38,7 @@ export function SidePanel({ render, members, footer }: SidePanelProps) {
   };
 
   return (
-    <div className="flex min-h-0 flex-col gap-3">
+    <div className="flex min-h-0 flex-col gap-3 shell:overflow-y-auto">
       <div role="tablist" aria-label="Stage views" className="flex gap-1 border-b border-line">
         {TABS.map(({ id, label }, index) => (
           <button
@@ -64,9 +64,13 @@ export function SidePanel({ render, members, footer }: SidePanelProps) {
         id="side-panel"
         role="tabpanel"
         aria-labelledby={`tab-${tab}`}
-        className="h-[320px] min-h-0 shell:h-auto shell:flex-1"
+        className="h-[320px] min-h-0 shell:h-auto shell:min-h-[13rem] shell:flex-1"
       >
-        {render(tab)}
+        {TABS.map(({ id }) => (
+          <div key={id} hidden={tab !== id} className="h-full min-h-0">
+            {render(id, tab === id)}
+          </div>
+        ))}
       </div>
       {members}
       {footer}

@@ -176,6 +176,7 @@ export function VideoStage({
   const handleCanvasKeyDown = (e: React.KeyboardEvent<HTMLCanvasElement>) => {
     if (e.key === " " || e.key === "Enter") {
       e.preventDefault();
+      e.stopPropagation();
       onTogglePlay();
       return;
     }
@@ -238,15 +239,17 @@ export function VideoStage({
         }`}
       />
 
-      <button
-        type="button"
-        onClick={onToggleOverlay}
-        aria-pressed={showOverlay}
-        className="btn btn-secondary absolute right-2 top-2 bg-black/60 backdrop-blur-sm hover:!bg-black/80"
-      >
-        {showOverlay ? <Eye className="h-4 w-4" aria-hidden="true" /> : <EyeOff className="h-4 w-4" aria-hidden="true" />}
-        Overlay
-      </button>
+      {source.kind !== "none" && (
+        <button
+          type="button"
+          onClick={onToggleOverlay}
+          aria-pressed={showOverlay}
+          className="btn btn-secondary absolute right-2 top-2 max-w-[calc(100%-1rem)] bg-black/60 backdrop-blur-sm hover:!bg-black/80"
+        >
+          {showOverlay ? <Eye className="h-4 w-4" aria-hidden="true" /> : <EyeOff className="h-4 w-4" aria-hidden="true" />}
+          Overlay
+        </button>
+      )}
     </div>
   );
 }

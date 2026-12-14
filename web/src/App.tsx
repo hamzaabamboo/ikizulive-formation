@@ -125,7 +125,7 @@ export function App() {
       />
 
       {source.loadError && (
-        <div role="alert" className="flex flex-wrap items-center justify-between gap-x-3 border-b border-line px-4 py-1 text-sm text-fg">
+        <div role="alert" className="flex max-h-24 flex-wrap items-center justify-between gap-x-3 overflow-y-auto border-b border-line px-4 py-1 text-sm text-fg">
           <span className="min-w-0 py-2">{source.loadError}</span>
           {source.videoSource.kind === "youtube" && isPlayerErrorMessage(source.loadError) && (
             <a
@@ -197,7 +197,7 @@ export function App() {
         </div>
 
         <SidePanel
-          render={(tab) =>
+          render={(tab, active) =>
             tab === "formation" ? (
               <StageRadar
                 doc={doc}
@@ -223,6 +223,7 @@ export function App() {
                 focusMemberId={focusMemberId}
                 selectedTrackId={selectedTrackId}
                 mirror={mirror}
+                active={active}
                 onSelectTrack={setSelectedTrackId}
                 className="h-full"
               />
@@ -237,6 +238,7 @@ export function App() {
                 roster={roster}
                 focusMemberId={focusMemberId}
                 mirror={mirror}
+                active={active}
               />
             )
           }
