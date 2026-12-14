@@ -12,46 +12,6 @@ from scipy.optimize import linear_sum_assignment
 from .calibration import project_uv_batch
 from .height_guard import HeightModel, guard_detection_foot
 
-PV9LBJ7HH5K_KEYFRAME_GT: dict[int, dict[int, str]] = {
-    1428: {
-        101: "akira",
-        4: "polka",
-        103: "midori",
-        131: "miracle",
-        100: "yukuri",
-        133: "shion",
-        114: "aurora",
-        134: "noriko",
-        137: "mai",
-        92: "hanabi",
-    },
-    4239: {
-        332: "miracle",
-        352: "akira",
-        325: "midori",
-        298: "polka",
-        301: "shion",
-        249: "aurora",
-        355: "mai",
-        282: "yukuri",
-        343: "noriko",
-        357: "hanabi",
-    },
-    6286: {
-        667: "miracle",
-        588: "shion",
-        644: "aurora",
-        621: "mai",
-        680: "hanabi",
-        682: "midori",
-        497: "polka",
-        598: "akira",
-        536: "yukuri",
-        594: "noriko",
-    },
-}
-KEYFRAME_GT = PV9LBJ7HH5K_KEYFRAME_GT
-
 
 @dataclass
 class MemberPrototype:
@@ -248,15 +208,9 @@ def seed_prototypes_from_keyframes(
     raw_frames: list[dict],
     features: TorsoFeatures,
     roster_path: Path,
+    keyframe_gt: dict[int, dict[int, str]],
     prototypes_out_path: Path | None = None,
-    keyframe_gt: dict[int, dict[int, str]] | None = None,
 ) -> list[MemberPrototype]:
-    if keyframe_gt is None:
-        if prototypes_out_path is not None and prototypes_out_path.exists():
-            protos, _, _ = load_prototypes(prototypes_out_path)
-            return protos
-        keyframe_gt = PV9LBJ7HH5K_KEYFRAME_GT
-
     roster = json.loads(roster_path.read_text())
     bib_samples: dict[str, list[tuple[np.ndarray, float]]] = {m["id"]: [] for m in roster}
     pants_samples: dict[str, list[np.ndarray]] = {m["id"]: [] for m in roster}
@@ -308,6 +262,7 @@ def seed_prototypes_from_keyframes(
         payload = {
             "anchor_frame": anchor_f,
             "anchor_track_map": {str(k): v for k, v in keyframe_gt.get(anchor_f, {}).items()},
+            "keyframe_gt": {str(f): {str(t): m for t, m in tm.items()} for f, tm in keyframe_gt.items()},
             "prototypes": [
                 {
                     "track_id": p.track_id,
@@ -339,6 +294,11 @@ def load_prototypes(path: Path) -> tuple[list[MemberPrototype], int | None, dict
     anchor_frame = data.get("anchor_frame")
     anchor_map = {int(k): str(v) for k, v in data.get("anchor_track_map", {}).items()}
     return protos, int(anchor_frame) if anchor_frame is not None else None, anchor_map
+
+
+def load_seed_keyframes(path: Path) -> dict[int, dict[int, str]]:
+    data = json.loads(path.read_text())
+    return {int(f): {int(t): str(m) for t, m in tm.items()} for f, tm in data.get("keyframe_gt", {}).items()}
 
 
 def bbox_front_overlaps(dets: list[dict]) -> list[float]:

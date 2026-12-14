@@ -4,7 +4,6 @@ version = "0.1.0"
 description = "CV and audio analysis pipeline for Ikizulive dance formation analysis"
 requires-python = ">=3.11,<3.13"
 dependencies = [
-    "ultralytics>=8.3.0",
     "opencv-python-headless>=4.10.0",
     "numpy>=1.26.0,<2.0",
     "scipy>=1.13.0",
@@ -12,6 +11,12 @@ dependencies = [
     "soundfile>=0.12.1",
     "pydantic>=2.7.0",
     "typer>=0.12.0",
+    "pillow>=10.0.0",
+]
+
+[project.optional-dependencies]
+gpu = [
+    "ultralytics>=8.3.0",
     "lap>=0.5.12",
 ]
 
@@ -21,6 +26,7 @@ dev = [
 ]
 
 [project.scripts]
+ikizulive = "ikizulive_pipeline.cli:app"
 ikizulive-pipeline = "ikizulive_pipeline.cli:app"
 
 [build-system]

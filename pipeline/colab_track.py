@@ -133,8 +133,8 @@ def extract_appearance(
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run YOLO11m-pose + BoT-SORT tracking with appearance features")
-    parser.add_argument("--video", type=Path, default=Path("/content/PV9lbj7hH5k.mp4"))
-    parser.add_argument("--output", type=Path, default=Path("/content/raw_tracks_full.json"))
+    parser.add_argument("--video", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--model", type=str, default="yolo11m-pose.pt")
     parser.add_argument("--device", type=str, default="0")
     parser.add_argument("--half", action=argparse.BooleanOptionalAction, default=True)

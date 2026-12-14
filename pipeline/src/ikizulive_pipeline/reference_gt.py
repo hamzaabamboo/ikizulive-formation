@@ -1,0 +1,40 @@
+from __future__ import annotations
+
+PV9_KEYFRAME_GT: dict[int, dict[int, str]] = {
+    1428: {
+        101: "akira",
+        4: "polka",
+        103: "midori",
+        131: "miracle",
+        100: "yukuri",
+        133: "shion",
+        114: "aurora",
+        134: "noriko",
+        137: "mai",
+        92: "hanabi",
+    },
+    4239: {
+        332: "miracle",
+        352: "akira",
+        325: "midori",
+        298: "polka",
+        301: "shion",
+        249: "aurora",
+        355: "mai",
+        282: "yukuri",
+        343: "noriko",
+        357: "hanabi",
+    },
+    6286: {
+        667: "miracle",
+        588: "shion",
+        644: "aurora",
+        621: "mai",
+        680: "hanabi",
+        682: "midori",
+        497: "polka",
+        598: "akira",
+        536: "yukuri",
+        594: "noriko",
+    },
+}

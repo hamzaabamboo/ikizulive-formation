@@ -15,9 +15,9 @@ from ikizulive_pipeline.video_appearance import dancer_features, decode_frames
 SLOTS = 10
 
 
-def extract(doc: dict, video: Path, out: Path) -> None:
+def extract(doc: dict, video: Path, out: Path, prototypes_path: Path) -> None:
     width, height = doc["video"]["width"], doc["video"]["height"]
-    prototypes = load_prototypes(Path(__file__).parent / "member_prototypes.json")
+    prototypes = load_prototypes(prototypes_path)
     feats = np.full((len(doc["frames"]), SLOTS, 18), np.nan)
     for i, frame in enumerate(decode_frames(video, width, height)):
         if i >= len(doc["frames"]):
@@ -37,5 +37,6 @@ if __name__ == "__main__":
     parser.add_argument("formation", type=Path)
     parser.add_argument("video", type=Path)
     parser.add_argument("out", type=Path)
+    parser.add_argument("--prototypes", type=Path, required=True)
     args = parser.parse_args()
-    extract(json.loads(args.formation.read_text()), args.video, args.out)
+    extract(json.loads(args.formation.read_text()), args.video, args.out, args.prototypes)

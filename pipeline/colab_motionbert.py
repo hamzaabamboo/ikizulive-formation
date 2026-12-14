@@ -89,9 +89,9 @@ def run_motionbert_lift(
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--input", type=Path, default=Path("/content/kpts_2d_full.npz"))
-    parser.add_argument("--checkpoint", type=Path, default=Path("/content/best_epoch.bin"))
-    parser.add_argument("--output", type=Path, default=Path("/content/pose3d_full.npz"))
+    parser.add_argument("--input", type=Path, required=True)
+    parser.add_argument("--checkpoint", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     run_motionbert_lift(args.input, args.checkpoint, args.output)
 

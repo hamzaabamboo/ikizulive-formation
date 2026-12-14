@@ -254,32 +254,49 @@ def compute_trajectory_metrics(
     }
 
 
-def assert_formation_invariants(doc: FormationDocument, metrics: dict) -> None:
+def check_formation_invariants(doc: FormationDocument, metrics: dict, pose_checks: bool = True) -> list[str]:
+    failures: list[str] = []
     expected_tids = {m.number for m in doc.roster}
+    expected = len(expected_tids)
     a_start = int(metrics["active_start"])
     a_end = int(metrics["active_end"])
+    bad_frames = []
     for f in doc.frames:
         if a_start <= f.frame_idx <= a_end:
             vis = [d for d in f.dancers if d.visible]
-            if len(vis) != len(expected_tids):
-                raise AssertionError(f"Frame {f.frame_idx} has {len(vis)} visible dancers, expected {len(expected_tids)}")
-            if {d.track_id for d in vis} != expected_tids:
-                raise AssertionError(f"Frame {f.frame_idx} track_ids mismatch: {[d.track_id for d in vis]}")
-    assert metrics["min_visible_members"] == len(expected_tids), metrics["min_visible_members"]
-    assert metrics["max_visible_members"] == len(expected_tids), metrics["max_visible_members"]
-    assert metrics["avg_visible_members"] == float(len(expected_tids)), metrics["avg_visible_members"]
-    assert metrics["duplicate_track_frames"] == 0, metrics["duplicate_track_frames"]
-    assert metrics["duplicate_member_frames"] == 0, metrics["duplicate_member_frames"]
-    assert metrics["pose3d_bad_ground"] == 0, metrics["pose3d_bad_ground"]
-    assert metrics["synthetic_observed_violations"] == 0, metrics["synthetic_observed_violations"]
-    assert metrics["teleport_count"] == 0, metrics["teleports_sample"]
-    assert metrics["max_speed_mps"] <= MAX_SPEED_MPS + 1e-6, metrics["max_speed_mps"]
-    assert metrics["bad_limbs"] == 0, metrics["bad_limbs"]
-    assert metrics["short_dropouts"] == 0, metrics["short_dropouts"]
-    assert metrics["isolated_blips"] == 0, metrics["isolated_blips"]
+            if len(vis) != expected or {d.track_id for d in vis} != expected_tids:
+                bad_frames.append(f.frame_idx)
+    if bad_frames:
+        failures.append(f"{len(bad_frames)} active frames without exactly {expected} visible members (first {bad_frames[:5]})")
+    checks = [
+        (metrics["min_visible_members"] == expected, f"min_visible_members={metrics['min_visible_members']}"),
+        (metrics["max_visible_members"] == expected, f"max_visible_members={metrics['max_visible_members']}"),
+        (metrics["duplicate_track_frames"] == 0, f"duplicate_track_frames={metrics['duplicate_track_frames']}"),
+        (metrics["duplicate_member_frames"] == 0, f"duplicate_member_frames={metrics['duplicate_member_frames']}"),
+        (metrics["teleport_count"] == 0, f"teleport_count={metrics['teleport_count']} sample={metrics['teleports_sample'][:3]}"),
+        (metrics["max_speed_mps"] <= MAX_SPEED_MPS + 1e-6, f"max_speed_mps={metrics['max_speed_mps']}"),
+        (metrics["bad_limbs"] == 0, f"bad_limbs={metrics['bad_limbs']}"),
+        (metrics["short_dropouts"] == 0, f"short_dropouts={metrics['short_dropouts']}"),
+        (metrics["isolated_blips"] == 0, f"isolated_blips={metrics['isolated_blips']}"),
+    ]
+    if pose_checks:
+        checks += [
+            (metrics["pose3d_bad_ground"] == 0, f"pose3d_bad_ground={metrics['pose3d_bad_ground']}"),
+            (metrics["synthetic_observed_violations"] == 0, f"synthetic_observed_violations={metrics['synthetic_observed_violations']}"),
+        ]
+    failures.extend(message for ok, message in checks if not ok)
+    return failures
+
+
+def assert_formation_invariants(doc: FormationDocument, metrics: dict) -> None:
+    failures = check_formation_invariants(doc, metrics)
+    if failures:
+        raise AssertionError("; ".join(failures))
 
 
 def verify_pv9_spot_checks(doc: FormationDocument) -> dict:
+    if len(doc.frames) <= 3147:
+        raise ValueError("PV9 spot checks need a document with more than 3147 frames")
     f120_vis = sum(1 for d in doc.frames[120].dancers if d.visible)
     f307_vis = sum(1 for d in doc.frames[307].dancers if d.visible)
     f3147_vis = sum(1 for d in doc.frames[3147].dancers if d.visible)
