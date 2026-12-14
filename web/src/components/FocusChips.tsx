@@ -8,7 +8,7 @@ interface FocusChipsProps {
 
 export function FocusChips({ roster, focusMemberId, onToggleFocusMember }: FocusChipsProps) {
   return (
-    <div role="group" aria-label="Focus member" className="no-scrollbar flex flex-nowrap items-center gap-2 overflow-x-auto shell:flex-wrap shell:overflow-visible">
+    <div role="group" aria-label="Focus member" className="flex flex-wrap items-center gap-2">
       {roster.map((member) => {
         const isFocused = focusMemberId === member.id;
         return (
@@ -17,7 +17,7 @@ export function FocusChips({ roster, focusMemberId, onToggleFocusMember }: Focus
             type="button"
             onClick={() => onToggleFocusMember(member.id)}
             aria-pressed={isFocused}
-            className="btn btn-secondary chip shrink-0"
+            className="btn btn-secondary chip"
           >
             <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: member.color }} />
             {member.short_name}

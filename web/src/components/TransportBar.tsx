@@ -17,6 +17,7 @@ import { getMusicGridState, getSegmentStyle, type LoopRange } from "../lib/music
 import { MusicTimeline, type LoopMode } from "./MusicTimeline";
 
 interface TransportBarProps {
+  loading: boolean;
   audio: AudioGrid;
   isPlaying: boolean;
   currentTime: number;
@@ -53,6 +54,7 @@ function formatTimecode(sec: number): string {
 }
 
 export function TransportBar({
+  loading,
   audio,
   isPlaying,
   currentTime,
@@ -87,20 +89,29 @@ export function TransportBar({
 
   return (
     <section className="flex flex-col gap-3">
-      <MusicTimeline
-        audio={audio}
-        currentTime={currentTime}
-        duration={duration}
-        loopRange={loopRange}
-        loopMode={loopMode}
-        onSeek={onSeek}
-        onSelectSegment={onSelectSegment}
-      />
+      {loading ? (
+        <div
+          role="status"
+          aria-label="Loading timeline"
+          className="h-[75px] w-full rounded-md border border-line bg-surface max-sm:h-[99px] pointer-coarse:h-[99px]"
+        />
+      ) : (
+        <MusicTimeline
+          audio={audio}
+          currentTime={currentTime}
+          duration={duration}
+          loopRange={loopRange}
+          loopMode={loopMode}
+          onSeek={onSeek}
+          onSelectSegment={onSelectSegment}
+        />
+      )}
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <button
           type="button"
           onClick={onTogglePlay}
+          disabled={loading}
           aria-label={isPlaying ? "Pause" : "Play"}
           className="btn btn-play shrink-0"
         >
@@ -112,13 +123,14 @@ export function TransportBar({
         </button>
 
         <div className="flex items-baseline gap-1.5 tabular-nums">
-          <span className="text-base text-fg">{formatTimecode(currentTime)}</span>
-          <span className="text-sm text-mute">/ {formatTimecode(duration)}</span>
+          <span className="text-base text-fg">{formatTimecode(loading ? 0 : currentTime)}</span>
+          <span className="text-sm text-mute">/ {loading ? "--:--.--" : formatTimecode(duration)}</span>
         </div>
 
         <span className="order-last min-w-0 basis-full text-sm text-soft tabular-nums sm:order-none sm:flex-1 sm:basis-auto">
-          Bar {grid.barNumber} · {grid.countIn8}/8{sectionLabel ? ` · ${sectionLabel}` : ""}
-          {grid.bpm > 0 ? ` · ${grid.bpm} BPM` : ""}
+          {loading
+            ? "Loading song"
+            : `Bar ${grid.barNumber} · ${grid.countIn8}/8${sectionLabel ? ` · ${sectionLabel}` : ""}${grid.bpm > 0 ? ` · ${grid.bpm} BPM` : ""}`}
         </span>
 
         <button
@@ -180,7 +192,7 @@ export function TransportBar({
         <button
           type="button"
           onClick={onToggleLoopSection}
-          disabled={!hasSegments}
+          disabled={loading || !hasSegments}
           aria-pressed={loopMode === "section"}
           className="btn btn-secondary"
         >

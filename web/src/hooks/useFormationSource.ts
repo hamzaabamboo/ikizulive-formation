@@ -39,6 +39,7 @@ export function useFormationSource(callbacks: SourceCallbacks) {
   const [origin, setOrigin] = useState<DocumentOrigin>("demo");
   const [songs, setSongs] = useState<SongManifestEntry[]>([]);
   const [songId, setSongId] = useState<string | null>(null);
+  const [pendingSongId, setPendingSongId] = useState<string | null>(null);
   const [videoSource, setVideoSource] = useState<VideoSource>({ kind: "none" });
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -59,6 +60,7 @@ export function useFormationSource(callbacks: SourceCallbacks) {
     async (entry: SongManifestEntry) => {
       const token = ++loadTokenRef.current;
       setLoading(true);
+      setPendingSongId(entry.id);
       setLoadError(null);
       try {
         const loaded = debounceOcclusion(await fetchSong(entry));
@@ -76,7 +78,10 @@ export function useFormationSource(callbacks: SourceCallbacks) {
           );
         }
       } finally {
-        if (token === loadTokenRef.current) setLoading(false);
+        if (token === loadTokenRef.current) {
+          setLoading(false);
+          setPendingSongId(null);
+        }
       }
     },
     [releaseBlob],
@@ -130,6 +135,8 @@ export function useFormationSource(callbacks: SourceCallbacks) {
         return;
       }
       loadTokenRef.current++;
+      setPendingSongId(null);
+      setLoading(false);
       setDoc(debounceOcclusion(next));
       setOrigin("local");
       setSongId(null);
@@ -142,6 +149,7 @@ export function useFormationSource(callbacks: SourceCallbacks) {
 
   const resetDemo = useCallback(() => {
     loadTokenRef.current++;
+    setPendingSongId(null);
     releaseBlob();
     setVideoSource({ kind: "none" });
     setDoc(createDemoFormationDocument());
@@ -168,12 +176,14 @@ export function useFormationSource(callbacks: SourceCallbacks) {
   }, []);
 
   const song = useMemo(() => songs.find((s) => s.id === songId) ?? null, [songId, songs]);
+  const pendingSong = useMemo(() => songs.find((s) => s.id === pendingSongId) ?? null, [pendingSongId, songs]);
 
   return {
     doc,
     origin,
     songs,
     song,
+    pendingSong,
     videoSource,
     loading,
     loadError,

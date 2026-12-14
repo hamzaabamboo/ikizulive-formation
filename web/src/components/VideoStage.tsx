@@ -190,8 +190,7 @@ export function VideoStage({
   return (
     <div
       ref={boxRef}
-      className="relative mx-auto aspect-video flex-none overflow-hidden rounded-lg bg-black"
-      style={{ width: "min(100%, calc(100cqh * 16 / 9))" }}
+      className="@container relative mx-auto video-box aspect-video flex-none overflow-hidden rounded-lg bg-black shell:w-[min(100%,calc(100cqh*16/9))]"
     >
       <div
         className={`absolute inset-0 transition-transform duration-150 ${mirror ? "-scale-x-100" : ""}`}
@@ -244,10 +243,11 @@ export function VideoStage({
           type="button"
           onClick={onToggleOverlay}
           aria-pressed={showOverlay}
-          className="btn btn-secondary absolute right-2 top-2 max-w-[calc(100%-1rem)] bg-black/60 backdrop-blur-sm hover:!bg-black/80"
+          aria-label="Overlay"
+          className="btn btn-secondary absolute right-2 top-2 max-w-[calc(100%-1rem)] bg-black/60 min-w-9 px-0 backdrop-blur-sm hover:!bg-black/80 @sm:px-3"
         >
           {showOverlay ? <Eye className="h-4 w-4" aria-hidden="true" /> : <EyeOff className="h-4 w-4" aria-hidden="true" />}
-          Overlay
+          <span className="hidden @sm:inline">Overlay</span>
         </button>
       )}
     </div>

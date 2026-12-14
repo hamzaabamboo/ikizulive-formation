@@ -16,10 +16,13 @@ Dial: ENERGY 1 / RHYTHM 2 / MOTION 1
 
 - One focal point: the video. It sits at the top of the left column and is the largest surface at every width.
 - Left column: video, then the transport (timeline, play and time, loop and speed, quiet toggles). Right column: Formation, 3D and Member Cam tabs, member chips, track assignment. Decision: controls attach to the thing they control, and the chips sit beside the three views they filter. Reason: this removes the full-width bottom bands that made the first version read as four stacked toolbars.
-- Three layout states, because the viewer is used on phones, tablets and laptops:
-  - Stack (under 640px wide or under 520px tall): header, video, transport, then the side panel; the page scrolls. Reason: a phone has no room for two columns, and the video and its transport must stay together.
-  - Shell (640px wide and 520px tall or more): fixed viewport, two columns, no page scroll. The side column is `clamp(18rem, 38vw, 34rem)`. Reason: the transport must stay on screen on tablets and small laptops, which a plain stack pushes below the fold (1283px tall at 900px wide before this change).
-  - The same shell widens with the viewport; the video box is 16:9 at every height through a size container.
+- Two layout states, because the viewer is used on phones, tablets and laptops:
+  - Stack (under 900px wide or under 560px tall): header, video, transport, then the side panel; the page scrolls. The video is capped at `min(50dvh, max(7.5rem, 100dvh - 17rem))` tall and stays 16:9, so the timeline and Play stay near the top on short windows (Play is on screen from 400px tall up). Reason: the video must not push the transport below the fold, and a two-column shell under 900px leaves the video smaller than the side column.
+  - Shell (900px wide and 560px tall or more): fixed viewport, two columns, no page scroll. The side column is `clamp(18rem, 30vw, 30rem)`. Reason: the video must stay the larger view; at 900px wide it is 564px against a 288px column, and the transport stays on screen on laptops from 560px tall.
+  - The shell video box is 16:9 at every height through a size container (`100cqh * 16 / 9`).
+- Overlay toggle: labelled when the video box is 384px wide or more, icon only (with `aria-label="Overlay"`) below that, measured on the video box with a container query.
+- Loading: the header shows the manifest song title and the picker selects it at once; the timeline is a neutral skeleton, the info line reads "Loading song", Play, Space and Loop section are disabled, and the track panel header is disabled. Reason: demo data must never read as the song.
+- Track assignment is a popover anchored above the Tracks header, over the side panel, so the active view keeps its height (473px at 1280x800 before and after). The track list shows four whole rows and then scrolls; the member picker is never clipped. This is the second floating layer, with the same border and shadow as the Files menu.
 
 ## Colour
 
@@ -51,7 +54,7 @@ System sans stack: `ui-sans-serif, system-ui, Hiragino Sans, Hiragino Kaku Gothi
 All controls keep their function; weight differs by role.
 
 - Primary: Play, a filled 44px circle in `fg`. The only filled control.
-- Secondary: loop 8 group with previous and next bar, speed group, Loop section, camera presets, Overlay (bordered so it stays visible over footage), member chips, track buttons. 1px `edge` border, transparent fill.
+- Secondary: loop 8 group with previous and next bar, speed group, Loop section, camera presets, Overlay (bordered so it stays visible over footage), member chips (wrapped at every width), track buttons. 1px `edge` border, transparent fill.
 - Tertiary (quiet): Metronome, Mirror, volume, orbit buttons, Tracks header, Unassign, All. Soft text, no border, fill only on hover. On phones Metronome, Mirror and volume sit behind a labelled More button.
 - State: pressed, selected or current is an amber border plus a soft amber fill, never colour alone. Tabs use an amber underline. Reason: one grammar for "on", set by `aria-pressed`, `aria-selected` or `aria-current`, defined once in `index.css`.
 - Radii: 6px for buttons, 8px for panels and the video, full pill for member chips and Play. Reason: chips are the only items that are people, and the pill marks them apart from actions.
@@ -74,7 +77,7 @@ Lucide, kept as a deliberate choice: one 16px stroke weight matches the 1px cont
 ## Blur, shadow, glow (finding 14)
 
 - Blur: one element, the Overlay toggle on the video (`backdrop-blur-sm`). Reason: it sits on live footage of unknown brightness and needs a legible plate. Nothing else blurs.
-- Shadow: one element, the Files menu (`shadow-xl`). Reason: it is the only floating layer above content, so it is the only thing that is elevated. Everything else is flat.
+- Shadow: two elements, the Files menu and the track assignment popover (`shadow-xl`). Reason: they are the only floating layers above content, so they are the only things that are elevated. Everything else is flat.
 - Glow: none. Selection uses an inset ring and border.
 
 ## Interaction and states

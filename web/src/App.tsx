@@ -52,7 +52,7 @@ export function App() {
     return Math.max(doc.video.duration_sec || 0, lastFrameT);
   }, [doc.frames, doc.video.duration_sec]);
 
-  const playback = usePlayback(doc.audio, docDuration);
+  const playback = usePlayback(doc.audio, docDuration, source.loading);
   const { currentTime, resetSource, clearLoop, clockRef } = playback;
 
   replacedRef.current = (kind) => {
@@ -78,11 +78,17 @@ export function App() {
   const dancers = useMemo(() => interpolateDancersAtTime(doc, currentTime), [doc, currentTime]);
   const trailsByTrack = useMemo(() => collectTrailsByTrack(doc, currentTime, 1.5), [doc, currentTime]);
 
+  const headerSong = source.loading ? (source.pendingSong ?? source.song) : source.song;
   const { title, subtitle } = describeTitle(
-    source.song?.title ?? null,
-    source.song?.artist ?? null,
-    source.origin === "demo" ? "Synthetic 10-member demo" : doc.video.title || "Local project",
+    headerSong?.title ?? null,
+    headerSong?.artist ?? null,
+    source.loading
+      ? "Loading song"
+      : source.origin === "demo"
+        ? "Synthetic 10-member demo"
+        : doc.video.title || "Local project",
   );
+  const togglePlay = source.loading ? () => {} : playback.togglePlay;
 
   const onFile = (handler: (file: File) => void) => (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -113,7 +119,7 @@ export function App() {
         title={title}
         subtitle={subtitle}
         songs={source.songs}
-        songId={source.song?.id ?? null}
+        songId={headerSong?.id ?? null}
         onSelectSong={(id) => {
           const entry = source.songs.find((s) => s.id === id);
           if (entry) void source.selectSong(entry);
@@ -147,7 +153,7 @@ export function App() {
         </div>
       )}
 
-      <main className="grid grid-cols-1 gap-3 p-3 shell:min-h-0 shell:flex-1 shell:grid-cols-[minmax(0,1fr)_clamp(18rem,38vw,34rem)] shell:gap-4 shell:p-4">
+      <main className="grid grid-cols-1 gap-3 p-3 shell:min-h-0 shell:flex-1 shell:grid-cols-[minmax(0,1fr)_clamp(18rem,30vw,30rem)] shell:gap-4 shell:p-4">
         <div className="flex flex-col gap-3 shell:min-h-0">
           <div className="flex flex-col justify-center shell:min-h-0 shell:flex-1 shell:[container-type:size]">
             <VideoStage
@@ -164,13 +170,14 @@ export function App() {
               onClock={playback.bindClock}
               onError={source.setLoadError}
               onToggleOverlay={() => setShowOverlay((v) => !v)}
-              onTogglePlay={playback.togglePlay}
+              onTogglePlay={togglePlay}
               onSelectTrack={setSelectedTrackId}
               onPickVideoFile={() => videoInputRef.current?.click()}
             />
           </div>
 
           <TransportBar
+            loading={source.loading}
             audio={doc.audio}
             isPlaying={playback.isPlaying}
             currentTime={currentTime}
@@ -182,7 +189,7 @@ export function App() {
             metronomeEnabled={playback.metronomeEnabled}
             loopMode={playback.loopMode}
             loopRange={playback.loopRange}
-            onTogglePlay={playback.togglePlay}
+            onTogglePlay={togglePlay}
             onSeek={playback.seek}
             onSelectSegment={playback.selectSegment}
             onToggleLoopBar={playback.toggleLoopBar}
@@ -247,6 +254,7 @@ export function App() {
           }
           footer={
             <TrackAssignBar
+              loading={source.loading}
               doc={doc}
               roster={roster}
               trackIds={trackIds}

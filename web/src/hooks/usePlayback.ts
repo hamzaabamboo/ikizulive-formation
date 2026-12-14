@@ -33,7 +33,7 @@ function readInitialMuted(): boolean {
   }
 }
 
-export function usePlayback(audio: AudioGrid, docDuration: number) {
+export function usePlayback(audio: AudioGrid, docDuration: number, locked = false) {
   const [clock, setClock] = useState<VideoClock | null>(null);
   const [mediaDuration, setMediaDuration] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -184,7 +184,7 @@ export function usePlayback(audio: AudioGrid, docDuration: number) {
       if (target && ["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(target.tagName)) return;
       if (e.code === "Space") {
         e.preventDefault();
-        togglePlay();
+        if (!locked) togglePlay();
       } else if (e.code === "KeyM") {
         e.preventDefault();
         toggleMute();
@@ -192,7 +192,7 @@ export function usePlayback(audio: AudioGrid, docDuration: number) {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [toggleMute, togglePlay]);
+  }, [locked, toggleMute, togglePlay]);
 
   const seek = useCallback(
     (t: number) => {
