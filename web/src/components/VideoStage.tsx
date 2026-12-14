@@ -29,6 +29,7 @@ interface VideoStageProps {
   onClock: (clock: VideoClock | null) => void;
   onError: (message: string) => void;
   onToggleOverlay: () => void;
+  onTogglePlay: () => void;
   onSelectTrack: (trackId: number) => void;
   onPickVideoFile: () => void;
 }
@@ -47,6 +48,7 @@ export function VideoStage({
   onClock,
   onError,
   onToggleOverlay,
+  onTogglePlay,
   onSelectTrack,
   onPickVideoFile,
 }: VideoStageProps) {
@@ -151,7 +153,11 @@ export function VideoStage({
 
   const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const box = boxRef.current;
-    if (!showOverlay || !box) return;
+    if (!box) return;
+    if (!showOverlay) {
+      onTogglePlay();
+      return;
+    }
     const rect = box.getBoundingClientRect();
     const video = videoRef.current;
     const mediaW = video && video.videoWidth > 0 ? video.videoWidth : doc.video.width || 1280;
@@ -163,10 +169,15 @@ export function VideoStage({
       e.clientY - rect.top,
     );
     if (track !== null) onSelectTrack(track);
+    else onTogglePlay();
   };
 
   return (
-    <div ref={boxRef} className="relative aspect-video w-full overflow-hidden rounded-lg bg-black">
+    <div
+      ref={boxRef}
+      className="relative mx-auto aspect-video flex-none overflow-hidden rounded-lg bg-black"
+      style={{ width: "min(100%, calc(100cqh * 16 / 9))" }}
+    >
       <div
         className={`absolute inset-0 transition-transform duration-150 ${mirror ? "-scale-x-100" : ""}`}
       >
@@ -183,7 +194,7 @@ export function VideoStage({
       </div>
 
       {source.kind === "none" && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center">
+        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-black px-6 text-center">
           <p className="text-sm text-mute">
             {loading ? "Loading song" : "No video. Stage views run on the demo clock."}
           </p>
@@ -204,7 +215,7 @@ export function VideoStage({
         ref={canvasRef}
         onClick={handleCanvasClick}
         className={`absolute inset-0 h-full w-full ${
-          showOverlay ? "pointer-events-auto cursor-crosshair" : "pointer-events-none"
+          source.kind === "none" ? "pointer-events-none" : showOverlay ? "cursor-crosshair" : "cursor-pointer"
         }`}
       />
 

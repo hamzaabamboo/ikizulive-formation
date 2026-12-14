@@ -27,6 +27,13 @@ const YT_ERROR_MESSAGES: Record<number, string> = {
   150: "The owner does not allow this video to play outside YouTube.",
 };
 
+const PLAYER_ERROR_PREFIX = "YouTube player error";
+
+export function isPlayerErrorMessage(message: string | null): boolean {
+  if (!message) return false;
+  return message.startsWith(PLAYER_ERROR_PREFIX) || Object.values(YT_ERROR_MESSAGES).includes(message);
+}
+
 interface YTPlayer {
   playVideo: () => void;
   pauseVideo: () => void;
@@ -156,7 +163,7 @@ export async function createYouTubeClock({
           handlers.onPlayingChange(data === YT_STATE_PLAYING || data === YT_STATE_BUFFERING);
         },
         onError: ({ data }) => {
-          const message = YT_ERROR_MESSAGES[data] ?? `YouTube player error ${data}.`;
+          const message = YT_ERROR_MESSAGES[data] ?? `${PLAYER_ERROR_PREFIX} ${data}.`;
           handlers.onError(message);
           reject(new Error(message));
         },

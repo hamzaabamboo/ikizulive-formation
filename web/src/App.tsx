@@ -10,6 +10,7 @@ import { TransportBar } from "./components/TransportBar";
 import { VideoStage } from "./components/VideoStage";
 import { useFormationSource } from "./hooks/useFormationSource";
 import { usePlayback } from "./hooks/usePlayback";
+import { isPlayerErrorMessage } from "./lib/videoClock";
 import {
   IKIZULIVE_ROSTER,
   collectTrackIds,
@@ -126,7 +127,7 @@ export function App() {
       {source.loadError && (
         <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-2 text-xs text-fg">
           <span className="min-w-0">{source.loadError}</span>
-          {source.videoSource.kind === "youtube" && (
+          {source.videoSource.kind === "youtube" && isPlayerErrorMessage(source.loadError) && (
             <a
               href={`https://www.youtube.com/watch?v=${source.videoSource.id}&t=${Math.floor(playback.currentTime)}s`}
               target="_blank"
@@ -147,7 +148,7 @@ export function App() {
       )}
 
       <main className="grid grid-cols-1 gap-4 p-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <div className="flex flex-col justify-center lg:min-h-0">
+        <div className="flex flex-col justify-center lg:min-h-0 lg:[container-type:size]">
           <VideoStage
             source={source.videoSource}
             loading={source.loading}
@@ -162,6 +163,7 @@ export function App() {
             onClock={playback.bindClock}
             onError={source.setLoadError}
             onToggleOverlay={() => setShowOverlay((v) => !v)}
+            onTogglePlay={playback.togglePlay}
             onSelectTrack={setSelectedTrackId}
             onPickVideoFile={() => videoInputRef.current?.click()}
           />
