@@ -2,7 +2,7 @@ import type { FormationDocument } from "@shared/schema/formation.ts";
 import { resolveMemberId } from "./formationLookup";
 
 const MARGIN = 0.08;
-const COMFORT = 1.6;
+const FILL = 0.6;
 const MIN_VIEW = 0.25;
 const POSITION_SMOOTH_SEC = 0.4;
 const ZOOM_SMOOTH_SEC = 1.5;
@@ -118,13 +118,12 @@ export function buildCropPath(doc: FormationDocument, memberId: string): CropPat
   const ux2 = dilate(x2, reach, Math.max);
   const uy2 = dilate(y2, reach, Math.max);
 
-  const wanted = ux1.map((_, i) => {
-    const unionW = ux2[i] - ux1[i];
-    const unionH = uy2[i] - uy1[i];
-    const need = Math.max(unionH / (1 - 2 * MARGIN), unionW / (aspect - 2 * MARGIN));
-    return Math.min(Math.max(need, unionH * COMFORT, mediaH * MIN_VIEW), mediaH);
-  });
-  const h = smooth(dilate(wanted, 2 * rh, Math.max), rh).map((v) => Math.min(v, mediaH));
+  const needed = ux1.map((_, i) =>
+    Math.max((uy2[i] - uy1[i]) / (1 - 2 * MARGIN), (ux2[i] - ux1[i]) / (aspect - 2 * MARGIN)),
+  );
+  const safe = smooth(dilate(needed, 2 * rh, Math.max), rh);
+  const filled = smooth(y2.map((v, i) => (v - y1[i]) / FILL), rh);
+  const h = safe.map((v, i) => Math.min(Math.max(v, filled[i], mediaH * MIN_VIEW), mediaH));
 
   const margin = h.map((v) => v * MARGIN);
   const halfW = h.map((v) => (v * aspect) / 2);
