@@ -1,0 +1,12 @@
+[
+  { "id": "polka", "number": 1, "name": "高橋ポルカ", "short_name": "ポルカ", "color": "#fae264" },
+  { "id": "mai", "number": 2, "name": "麻布麻衣", "short_name": "麻衣", "color": "#019fe0" },
+  { "id": "akira", "number": 3, "name": "五桐玲", "short_name": "玲", "color": "#bdefac" },
+  { "id": "hanabi", "number": 4, "name": "駒形花火", "short_name": "花火", "color": "#fe211f" },
+  { "id": "miracle", "number": 5, "name": "金澤奇跡", "short_name": "奇跡", "color": "#feb7f1" },
+  { "id": "noriko", "number": 6, "name": "調布のりこ", "short_name": "のりこ", "color": "#cc96ff" },
+  { "id": "yukuri", "number": 7, "name": "春宮ゆくり", "short_name": "ゆくり", "color": "#b1f9fe" },
+  { "id": "aurora", "number": 8, "name": "此花輝夜", "short_name": "輝夜", "color": "#fe589e" },
+  { "id": "midori", "number": 9, "name": "山田真緑", "short_name": "真緑", "color": "#18b300" },
+  { "id": "shion", "number": 10, "name": "佐々木翔音", "short_name": "翔音", "color": "#ffffff" }
+]

@@ -1,0 +1,41 @@
+[project]
+name = "ikizulive-pipeline"
+version = "0.1.0"
+description = "CV and audio analysis pipeline for Ikizulive dance formation analysis"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "ultralytics>=8.3.0",
+    "opencv-python-headless>=4.10.0",
+    "numpy>=1.26.0,<2.0",
+    "scipy>=1.13.0",
+    "librosa>=0.10.2",
+    "soundfile>=0.12.1",
+    "pydantic>=2.7.0",
+    "typer>=0.12.0",
+    "lap>=0.5.12",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[project.scripts]
+ikizulive-pipeline = "ikizulive_pipeline.cli:app"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ikizulive_pipeline"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.uv]
+required-environments = [
+    "sys_platform == 'darwin' and platform_machine == 'x86_64'",
+]
+

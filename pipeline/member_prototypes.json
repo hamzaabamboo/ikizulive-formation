@@ -1,0 +1,167 @@
+{
+  "anchor_frame": 1428,
+  "anchor_track_map": {
+    "101": "akira",
+    "4": "polka",
+    "103": "midori",
+    "131": "miracle",
+    "100": "yukuri",
+    "133": "shion",
+    "114": "aurora",
+    "134": "noriko",
+    "137": "mai",
+    "92": "hanabi"
+  },
+  "prototypes": [
+    {
+      "track_id": 1,
+      "member_id": "polka",
+      "bib_lab": [
+        75.69,
+        -19.0,
+        58.0
+      ],
+      "pants_luma": 67.45,
+      "pants_lab": [
+        67.45,
+        -3.0,
+        5.0
+      ]
+    },
+    {
+      "track_id": 2,
+      "member_id": "mai",
+      "bib_lab": [
+        38.43,
+        -3.0,
+        -23.0
+      ],
+      "pants_luma": 3.14,
+      "pants_lab": [
+        3.14,
+        0.0,
+        -2.0
+      ]
+    },
+    {
+      "track_id": 3,
+      "member_id": "akira",
+      "bib_lab": [
+        65.88,
+        -22.0,
+        37.0
+      ],
+      "pants_luma": 2.75,
+      "pants_lab": [
+        2.75,
+        0.0,
+        -4.0
+      ]
+    },
+    {
+      "track_id": 4,
+      "member_id": "hanabi",
+      "bib_lab": [
+        33.53,
+        44.0,
+        15.0
+      ],
+      "pants_luma": 74.51,
+      "pants_lab": [
+        74.51,
+        1.0,
+        3.0
+      ]
+    },
+    {
+      "track_id": 5,
+      "member_id": "miracle",
+      "bib_lab": [
+        66.67,
+        7.5,
+        -1.0
+      ],
+      "pants_luma": 2.75,
+      "pants_lab": [
+        2.75,
+        0.0,
+        -3.0
+      ]
+    },
+    {
+      "track_id": 6,
+      "member_id": "noriko",
+      "bib_lab": [
+        30.59,
+        20.0,
+        -17.0
+      ],
+      "pants_luma": 0.39,
+      "pants_lab": [
+        0.39,
+        0.0,
+        -1.0
+      ]
+    },
+    {
+      "track_id": 7,
+      "member_id": "yukuri",
+      "bib_lab": [
+        58.43,
+        -6.0,
+        -7.0
+      ],
+      "pants_luma": 1.96,
+      "pants_lab": [
+        1.96,
+        0.0,
+        -3.0
+      ]
+    },
+    {
+      "track_id": 8,
+      "member_id": "aurora",
+      "bib_lab": [
+        32.55,
+        28.0,
+        -3.0
+      ],
+      "pants_luma": 72.94,
+      "pants_lab": [
+        72.94,
+        -2.0,
+        3.0
+      ]
+    },
+    {
+      "track_id": 9,
+      "member_id": "midori",
+      "bib_lab": [
+        40.39,
+        -26.0,
+        14.0
+      ],
+      "pants_luma": 28.24,
+      "pants_lab": [
+        28.24,
+        -3.0,
+        0.0
+      ]
+    },
+    {
+      "track_id": 10,
+      "member_id": "shion",
+      "bib_lab": [
+        77.25,
+        -2.0,
+        -2.0
+      ],
+      "pants_luma": 45.88,
+      "pants_lab": [
+        45.88,
+        -2.0,
+        0.0
+      ]
+    }
+  ]
+}
