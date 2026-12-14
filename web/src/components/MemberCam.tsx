@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useRef } from "react";
-import { Crosshair } from "lucide-react";
 import type { FormationDocument, Member } from "@shared/schema/formation.ts";
-import { buildCropPath, sampleAt } from "../lib/cropPath";
+import { buildCropPath, sampleAt, CROP_ASPECT, type CropPath } from "../lib/cropPath";
+import { createYouTubeClock, type VideoClock } from "../lib/videoClock";
 
 interface MemberCamProps {
-  videoRef: React.RefObject<HTMLVideoElement | null>;
+  clock: VideoClock | null;
+  videoId: string | null;
+  getTime: () => number;
+  isPlaying: boolean;
+  playbackRate: number;
   doc: FormationDocument;
   roster: Member[];
   focusMemberId: string | null;
@@ -13,29 +17,48 @@ interface MemberCamProps {
 
 const OUT_W = 360;
 const OUT_H = 640;
+const DRIFT_LIMIT_SEC = 0.15;
+const RESEEK_COOLDOWN_MS = 600;
 
-export function MemberCam({ videoRef, doc, roster, focusMemberId, mirror }: MemberCamProps) {
+function cropRect(path: CropPath, frame: number, mediaW: number, mediaH: number) {
+  const crop = sampleAt(path, frame);
+  const sh = Math.min(crop.h, mediaH);
+  const sw = Math.min(sh * CROP_ASPECT, mediaW);
+  return {
+    sx: Math.min(Math.max(crop.cx - sw / 2, 0), mediaW - sw),
+    sy: Math.min(Math.max(crop.cy - sh / 2, 0), mediaH - sh),
+    sw,
+    sh,
+  };
+}
+
+function CanvasCrop({
+  video,
+  path,
+  fps,
+  firstT,
+  mirror,
+}: {
+  video: HTMLVideoElement;
+  path: CropPath;
+  fps: number;
+  firstT: number;
+  mirror: boolean;
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const member = roster.find((m) => m.id === focusMemberId) ?? null;
-  const path = useMemo(() => (member ? buildCropPath(doc, member.id) : null), [doc, member]);
-  const fps = doc.video.fps || 30;
-  const firstT = doc.frames[0]?.t ?? 0;
 
   useEffect(() => {
-    if (!path) return;
     let raf = 0;
     const draw = () => {
       raf = requestAnimationFrame(draw);
-      const video = videoRef.current;
       const ctx = canvasRef.current?.getContext("2d");
-      if (!video || !ctx || video.readyState < 2) return;
-      const crop = sampleAt(path, (video.currentTime - firstT) * fps);
-      const vw = video.videoWidth;
-      const vh = video.videoHeight;
-      const sh = Math.min(crop.h, vh);
-      const sw = Math.min(sh * (OUT_W / OUT_H), vw);
-      const sx = Math.min(Math.max(crop.cx - sw / 2, 0), vw - sw);
-      const sy = Math.min(Math.max(crop.cy - sh / 2, 0), vh - sh);
+      if (!ctx || video.readyState < 2) return;
+      const { sx, sy, sw, sh } = cropRect(
+        path,
+        (video.currentTime - firstT) * fps,
+        video.videoWidth,
+        video.videoHeight,
+      );
       ctx.save();
       if (mirror) {
         ctx.translate(OUT_W, 0);
@@ -46,28 +69,192 @@ export function MemberCam({ videoRef, doc, roster, focusMemberId, mirror }: Memb
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
-  }, [path, mirror, videoRef, fps, firstT]);
+  }, [firstT, fps, mirror, path, video]);
 
   return (
-    <section className="rounded-xl border border-white/10 bg-[#0c0e16] px-3 py-2.5 sm:px-3.5">
-      <div className="flex items-center gap-2">
-        <Crosshair className="h-4 w-4 text-sky-400" />
-        <span className="text-xs font-semibold tracking-wider text-zinc-200 uppercase">Member Cam</span>
-        <span className="text-xs text-zinc-500">
-          {member ? member.short_name : "Pick a member in Focus"}
-        </span>
+    <canvas ref={canvasRef} width={OUT_W} height={OUT_H} className="h-full w-full object-contain" />
+  );
+}
+
+function YouTubeCrop({
+  videoId,
+  path,
+  fps,
+  firstT,
+  mediaW,
+  mediaH,
+  mirror,
+  getTime,
+  isPlaying,
+  playbackRate,
+}: {
+  videoId: string;
+  path: CropPath;
+  fps: number;
+  firstT: number;
+  mediaW: number;
+  mediaH: number;
+  mirror: boolean;
+  getTime: () => number;
+  isPlaying: boolean;
+  playbackRate: number;
+}) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const hostRef = useRef<HTMLDivElement>(null);
+  const innerRef = useRef<HTMLDivElement>(null);
+  const camRef = useRef<VideoClock | null>(null);
+  const playingRef = useRef(isPlaying);
+  playingRef.current = isPlaying;
+  const rateRef = useRef(playbackRate);
+  rateRef.current = playbackRate;
+  const getTimeRef = useRef(getTime);
+  getTimeRef.current = getTime;
+
+  useEffect(() => {
+    const host = hostRef.current;
+    if (!host) return;
+    let cancelled = false;
+    let created: VideoClock | null = null;
+    createYouTubeClock({
+      container: host,
+      videoId,
+      width: mediaW,
+      height: mediaH,
+      startSeconds: getTimeRef.current(),
+      handlers: {
+        onPlayingChange: () => {},
+        onEnded: () => {},
+        onDuration: () => {},
+        onError: () => {},
+      },
+    })
+      .then((cam) => {
+        if (cancelled) {
+          cam.destroy();
+          return;
+        }
+        created = cam;
+        cam.setMuted(true);
+        cam.setVolume(0);
+        cam.setRate(rateRef.current);
+        cam.seek(getTimeRef.current());
+        if (playingRef.current) cam.play();
+        camRef.current = cam;
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      camRef.current = null;
+      created?.destroy();
+    };
+  }, [mediaH, mediaW, videoId]);
+
+  useEffect(() => {
+    const cam = camRef.current;
+    if (!cam) return;
+    if (isPlaying) cam.play();
+    else cam.pause();
+  }, [isPlaying]);
+
+  useEffect(() => {
+    camRef.current?.setRate(playbackRate);
+  }, [playbackRate]);
+
+  useEffect(() => {
+    let raf = 0;
+    let lastSeek = 0;
+    const frame = () => {
+      raf = requestAnimationFrame(frame);
+      const box = boxRef.current;
+      const inner = innerRef.current;
+      if (!box || !inner) return;
+      const main = getTimeRef.current();
+      const { sx, sy, sw } = cropRect(path, (main - firstT) * fps, mediaW, mediaH);
+      const scale = box.clientWidth / sw;
+      inner.style.transform = `translate(${-sx * scale}px, ${-sy * scale}px) scale(${scale})`;
+
+      const cam = camRef.current;
+      if (!cam) return;
+      const wall = performance.now();
+      if (Math.abs(cam.now() - main) > DRIFT_LIMIT_SEC && wall - lastSeek > RESEEK_COOLDOWN_MS) {
+        lastSeek = wall;
+        cam.seek(main);
+      }
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
+  }, [fps, firstT, mediaH, mediaW, path]);
+
+  return (
+    <div
+      ref={boxRef}
+      className={`relative h-full w-full overflow-hidden ${mirror ? "-scale-x-100" : ""}`}
+    >
+      <div
+        ref={innerRef}
+        className="absolute left-0 top-0 origin-top-left will-change-transform"
+        style={{ width: mediaW, height: mediaH }}
+      >
+        <div ref={hostRef} className="yt-host h-full w-full" />
       </div>
-      {member && (
-        <div className="mt-2 flex justify-center">
-          <canvas
-            ref={canvasRef}
-            width={OUT_W}
-            height={OUT_H}
-            className="h-[min(60vh,480px)] w-auto rounded-lg border-2 bg-black"
-            style={{ borderColor: member.color }}
+    </div>
+  );
+}
+
+export function MemberCam({
+  clock,
+  videoId,
+  getTime,
+  isPlaying,
+  playbackRate,
+  doc,
+  roster,
+  focusMemberId,
+  mirror,
+}: MemberCamProps) {
+  const member = roster.find((m) => m.id === focusMemberId) ?? null;
+  const path = useMemo(() => (member ? buildCropPath(doc, member.id) : null), [doc, member]);
+  const fps = doc.video.fps || 30;
+  const firstT = doc.frames[0]?.t ?? 0;
+
+  if (!member || !path) {
+    return (
+      <div className="flex h-full items-center justify-center text-sm text-mute">
+        {member ? `No footage of ${member.short_name}` : "Pick a member below"}
+      </div>
+    );
+  }
+
+  const fileVideo = clock?.kind === "file" ? (clock.videoElement ?? null) : null;
+
+  return (
+    <div className="flex h-full min-h-0 items-center justify-center">
+      <div
+        className="h-full max-w-full overflow-hidden rounded-lg bg-black"
+        style={{ aspectRatio: `${OUT_W} / ${OUT_H}`, boxShadow: `0 0 0 2px ${member.color}` }}
+      >
+        {fileVideo ? (
+          <CanvasCrop video={fileVideo} path={path} fps={fps} firstT={firstT} mirror={mirror} />
+        ) : videoId ? (
+          <YouTubeCrop
+            key={videoId}
+            videoId={videoId}
+            path={path}
+            fps={fps}
+            firstT={firstT}
+            mediaW={doc.video.width || 1920}
+            mediaH={doc.video.height || 1080}
+            mirror={mirror}
+            getTime={getTime}
+            isPlaying={isPlaying}
+            playbackRate={playbackRate}
           />
-        </div>
-      )}
-    </section>
+        ) : (
+          <div className="flex h-full items-center justify-center px-4 text-center text-sm text-mute">
+            Load a video to see the member cam
+          </div>
+        )}
+      </div>
+    </div>
   );
 }

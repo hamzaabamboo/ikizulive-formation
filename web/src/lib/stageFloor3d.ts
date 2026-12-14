@@ -63,7 +63,7 @@ export function buildStageFloor(
   const apron = new THREE.Mesh(
     new THREE.PlaneGeometry(42, 42),
     new THREE.MeshStandardMaterial({
-      color: "#05060b",
+      color: "#0f0f10",
       roughness: 0.96,
       metalness: 0.04,
     }),
@@ -76,7 +76,7 @@ export function buildStageFloor(
   const deck = new THREE.Mesh(
     new THREE.BoxGeometry(widthM, 0.06, depthM),
     new THREE.MeshStandardMaterial({
-      color: "#111726",
+      color: "#1b1b1f",
       roughness: 0.84,
       metalness: 0.14,
     }),
@@ -94,9 +94,9 @@ export function buildStageFloor(
   const rimLine = new THREE.LineLoop(
     new THREE.BufferGeometry().setFromPoints(rimPts),
     new THREE.LineBasicMaterial({
-      color: "#64748b",
+      color: "#8b8b93",
       transparent: true,
-      opacity: 0.55,
+      opacity: 0.5,
     }),
   );
   stageGroup.add(rimLine);
@@ -107,9 +107,9 @@ export function buildStageFloor(
       new THREE.Vector3(halfW, 0.005, 0),
     ]),
     new THREE.LineBasicMaterial({
-      color: "#38bdf8",
+      color: "#ececef",
       transparent: true,
-      opacity: 0.75,
+      opacity: 0.6,
     }),
   );
   stageGroup.add(frontEdge);

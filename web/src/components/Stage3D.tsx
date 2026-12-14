@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Box, FlipHorizontal2, Focus, RotateCcw } from "lucide-react";
+import { Focus, RotateCcw } from "lucide-react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type {
@@ -91,9 +91,9 @@ function redrawLabelCanvas(
   const x = (w - pillW) / 2;
   const y = (h - pillH) / 2;
 
-  ctx.fillStyle = isFocused ? "rgba(15, 23, 42, 0.94)" : "rgba(7, 8, 13, 0.86)";
+  ctx.fillStyle = "rgba(15, 15, 16, 0.86)";
   ctx.strokeStyle = isSelected ? "#ffffff" : color;
-  ctx.lineWidth = isSelected ? 5 : isFocused ? 4 : 2.5;
+  ctx.lineWidth = isSelected ? 5 : isFocused ? 4 : 0;
   ctx.beginPath();
   ctx.roundRect(x, y, pillW, pillH, 16);
   ctx.fill();
@@ -231,8 +231,8 @@ export function Stage3D({
     if (!container) return;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color("#070910");
-    scene.fog = new THREE.Fog("#070910", 18, 38);
+    scene.background = new THREE.Color("#0f0f10");
+    scene.fog = new THREE.Fog("#0f0f10", 18, 38);
 
     const rect = container.getBoundingClientRect();
     const width = Math.max(1, rect.width);
@@ -285,7 +285,7 @@ export function Stage3D({
     keyLight.shadow.bias = -0.0004;
     keyLight.shadow.normalBias = 0.02;
 
-    const rimLight = new THREE.DirectionalLight("#38bdf8", 0.55);
+    const rimLight = new THREE.DirectionalLight("#cfd6e6", 0.4);
     rimLight.position.set(-6, 5, -8);
     const fillLight = new THREE.DirectionalLight("#e2e8f0", 0.34);
     fillLight.position.set(0, 3, 9);
@@ -754,82 +754,49 @@ export function Stage3D({
   const presetButtons: ReadonlyArray<{
     id: CameraPreset;
     label: string;
-    shortLabel: string;
   }> = [
-    { id: "front", label: "Front", shortLabel: "Front" },
-    { id: "iso", label: "Iso 3/4", shortLabel: "Iso" },
-    { id: "top", label: "Top-Down", shortLabel: "Top" },
+    { id: "front", label: "Front" },
+    { id: "iso", label: "Iso" },
+    { id: "top", label: "Top" },
   ];
 
   return (
-    <section
-      className={`flex min-h-0 flex-col overflow-hidden rounded-xl border border-white/10 bg-[#0c0e16] ${className}`}
-    >
-      <div className="flex items-center justify-between gap-1.5 border-b border-white/8 px-2.5 py-1.5 sm:gap-2 sm:px-3.5 sm:py-2">
-        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
-          <Box className="h-4 w-4 shrink-0 text-sky-400" />
-          <span className="truncate text-xs font-semibold tracking-wider text-zinc-200 uppercase">
-            <span className="sm:hidden">3D</span>
-            <span className="hidden sm:inline">3D Stage View</span>
-          </span>
-          <span className="hidden text-[11px] whitespace-nowrap text-zinc-500 sm:inline">
-            {doc.stage.width_m}m × {doc.stage.depth_m}m
-          </span>
-          {mirror && (
-            <span className="inline-flex shrink-0 items-center gap-1 rounded bg-amber-400/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
-              <FlipHorizontal2 className="h-3 w-3" />
-              <span className="sm:hidden">MIRROR</span>
-              <span className="hidden sm:inline">MIRROR X</span>
-            </span>
-          )}
-        </div>
-
-        <div className="flex shrink-0 items-center gap-1">
-          {presetButtons.map((preset) => {
-            const active = activePreset === preset.id;
-            return (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() => handleSelectPreset(preset.id)}
-                className={`shrink-0 rounded-md border px-2 py-1 text-[11px] font-medium transition sm:py-0.5 ${
-                  active
-                    ? "border-sky-400/50 bg-sky-500/15 text-sky-200"
-                    : "border-white/10 bg-[#121522] text-zinc-400 hover:border-white/25 hover:text-zinc-200"
-                }`}
-              >
-                <span className="sm:hidden">{preset.shortLabel}</span>
-                <span className="hidden sm:inline">{preset.label}</span>
-              </button>
-            );
-          })}
+    <section className={`flex min-h-0 flex-col ${className}`}>
+      <div className="flex items-center gap-1.5 pb-2">
+        {presetButtons.map((preset) => (
           <button
+            key={preset.id}
             type="button"
-            onClick={() => handleSelectPreset("focus")}
-            className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition sm:py-0.5 ${
-              activePreset === "focus"
-                ? "border-amber-300/50 bg-amber-400/15 text-amber-200"
-                : "border-white/10 bg-[#121522] text-zinc-400 hover:border-white/25 hover:text-zinc-200"
+            onClick={() => handleSelectPreset(preset.id)}
+            className={`h-7 rounded-md px-2.5 text-xs transition ${
+              activePreset === preset.id
+                ? "bg-fg text-ink"
+                : "bg-raised text-fg hover:bg-line"
             }`}
-            title={
-              focusMemberId
-                ? "Orbit around focused member"
-                : "Center stage (select a Focus member to track)"
-            }
           >
-            {focusMemberId ? (
-              <Focus className="h-3 w-3" />
-            ) : (
-              <RotateCcw className="h-3 w-3" />
-            )}
-            Focus
+            {preset.label}
           </button>
-        </div>
+        ))}
+        <button
+          type="button"
+          onClick={() => handleSelectPreset("focus")}
+          className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs transition ${
+            activePreset === "focus" ? "bg-fg text-ink" : "bg-raised text-fg hover:bg-line"
+          }`}
+          title={
+            focusMemberId
+              ? "Orbit around focused member"
+              : "Center stage (select a member chip to track)"
+          }
+        >
+          {focusMemberId ? <Focus className="h-3 w-3" /> : <RotateCcw className="h-3 w-3" />}
+          Focus
+        </button>
       </div>
 
       <div
         ref={containerRef}
-        className="relative min-h-0 flex-1 touch-none cursor-grab bg-[#070910] active:cursor-grabbing"
+        className="relative min-h-0 flex-1 touch-none cursor-grab overflow-hidden rounded-lg bg-ink active:cursor-grabbing"
       />
     </section>
   );

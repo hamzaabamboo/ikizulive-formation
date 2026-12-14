@@ -1,13 +1,20 @@
 @import "tailwindcss";
 
+@theme {
+  --color-ink: #0f0f10;
+  --color-surface: #17171a;
+  --color-raised: #202024;
+  --color-line: #2a2a2e;
+  --color-fg: #ececef;
+  --color-mute: #8b8b93;
+  --color-accent: #f5c542;
+  --font-sans: "Inter", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", ui-sans-serif,
+    system-ui, sans-serif;
+}
+
 @layer base {
   :root {
     color-scheme: dark;
-    --bg-canvas: #07080d;
-    --bg-panel: #0c0e16;
-    --bg-elevated: #121522;
-    --border-hairline: rgba(255, 255, 255, 0.08);
-    --border-strong: rgba(255, 255, 255, 0.16);
   }
 
   * {
@@ -19,15 +26,21 @@
   #root {
     height: 100%;
     margin: 0;
-    background-color: var(--bg-canvas);
-    font-family:
-      "Inter",
-      "Hiragino Sans",
-      "Hiragino Kaku Gothic ProN",
-      "Noto Sans JP",
-      ui-sans-serif,
-      system-ui,
-      sans-serif;
+    background-color: var(--color-ink);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+  }
+
+  button:not(:disabled),
+  [role="button"] {
+    cursor: pointer;
+  }
+
+  button:focus-visible,
+  [role="slider"]:focus-visible,
+  input:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
   }
 }
 
@@ -44,11 +57,12 @@
   display: none;
 }
 
-.studio-grid-bg {
-  background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.028) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.028) 1px, transparent 1px);
-  background-size: 28px 28px;
+.yt-host iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+  pointer-events: none;
 }
 
 ::-webkit-scrollbar {
@@ -57,14 +71,10 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: #090b12;
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.14);
+  background: var(--color-line);
   border-radius: 3px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.25);
 }

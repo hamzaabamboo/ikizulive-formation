@@ -1,8 +1,10 @@
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
+import { loadEnv } from "vite";
 import { defineConfig } from "vitest/config";
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  base: loadEnv(mode, ".", "VITE_").VITE_BASE || "/",
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
@@ -18,4 +20,4 @@ export default defineConfig({
     environment: "node",
     include: ["src/__tests__/**/*.test.ts"],
   },
-});
+}));

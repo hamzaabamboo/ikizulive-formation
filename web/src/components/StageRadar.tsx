@@ -1,5 +1,4 @@
 import { useEffect, useRef } from "react";
-import { Compass, FlipHorizontal2 } from "lucide-react";
 import type {
   DancerObservation,
   FormationDocument,
@@ -102,12 +101,9 @@ export function StageRadar({
         return originY + (1 - norm) * stageH;
       };
 
-      const bgGrad = ctx.createLinearGradient(0, originY, 0, originY + stageH);
-      bgGrad.addColorStop(0, "#0b0e18");
-      bgGrad.addColorStop(1, "#111626");
-      ctx.fillStyle = bgGrad;
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
-      ctx.lineWidth = 1.5;
+      ctx.fillStyle = "#1b1b1f";
+      ctx.strokeStyle = "#2a2a2e";
+      ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.roundRect(originX, originY, stageW, stageH, 8);
       ctx.fill();
@@ -122,8 +118,8 @@ export function StageRadar({
         ctx.moveTo(gx, originY);
         ctx.lineTo(gx, originY + stageH);
         ctx.strokeStyle = isCenter
-          ? "rgba(255, 255, 255, 0.24)"
-          : "rgba(255, 255, 255, 0.065)";
+          ? "rgba(236, 236, 239, 0.24)"
+          : "rgba(236, 236, 239, 0.06)";
         ctx.lineWidth = isCenter ? 1.25 : 1;
         if (isCenter) ctx.setLineDash([4, 4]);
         ctx.stroke();
@@ -133,7 +129,7 @@ export function StageRadar({
         ctx.font = isCenter
           ? "700 11px Inter, sans-serif"
           : "500 10px Inter, sans-serif";
-        ctx.fillStyle = isCenter ? "#f8fafc" : "rgba(161, 161, 170, 0.8)";
+        ctx.fillStyle = isCenter ? "#ececef" : "#8b8b93";
         ctx.textAlign = "center";
         ctx.textBaseline = "top";
         ctx.fillText(numLabel, gx, originY + stageH + 6);
@@ -147,19 +143,18 @@ export function StageRadar({
         ctx.beginPath();
         ctx.moveTo(originX, gy);
         ctx.lineTo(originX + stageW, gy);
-        ctx.strokeStyle = "rgba(255, 255, 255, 0.055)";
+        ctx.strokeStyle = "rgba(236, 236, 239, 0.05)";
         ctx.lineWidth = 1;
         ctx.stroke();
       }
 
-      ctx.font = "600 10px Inter, Hiragino Sans, Noto Sans JP, sans-serif";
-      ctx.fillStyle = "rgba(161, 161, 170, 0.72)";
+      ctx.font = "500 10px Inter, Hiragino Sans, Noto Sans JP, sans-serif";
+      ctx.fillStyle = "#8b8b93";
       ctx.textAlign = "center";
       ctx.textBaseline = "bottom";
-      ctx.fillText("BACK", originX + stageW / 2, originY - 19);
+      ctx.fillText("Back", originX + stageW / 2, originY - 19);
       ctx.textBaseline = "top";
-      ctx.fillStyle = "rgba(56, 189, 248, 0.85)";
-      ctx.fillText("FRONT / CAMERA", originX + stageW / 2, originY + stageH + 22);
+      ctx.fillText("Front / camera", originX + stageW / 2, originY + stageH + 22);
 
       for (const dancer of dancers) {
         if (dancer.visible === false) continue;
@@ -224,15 +219,6 @@ export function StageRadar({
         ctx.save();
         ctx.globalAlpha = isDimmed ? 0.2 : isOccluded ? 0.88 : 1;
 
-        const glowRadius = (isFocused ? 28 : 20) + jumpScale * 6;
-        const halo = ctx.createRadialGradient(px, py, 2, px, py, glowRadius);
-        halo.addColorStop(0, hexToRgba(color, isFocused ? 0.6 : 0.38));
-        halo.addColorStop(1, hexToRgba(color, 0));
-        ctx.fillStyle = halo;
-        ctx.beginPath();
-        ctx.arc(px, py, glowRadius, 0, Math.PI * 2);
-        ctx.fill();
-
         const radius = (isFocused ? 11.5 : 9.5) + jumpScale * 2.8;
 
         if (isOccluded && !isSelected) {
@@ -256,7 +242,7 @@ export function StageRadar({
         if (isSelected) {
           ctx.beginPath();
           ctx.arc(px, py, radius + 6.5, 0, Math.PI * 2);
-          ctx.strokeStyle = "#ffffff";
+          ctx.strokeStyle = "#ececef";
           ctx.lineWidth = 2;
           ctx.setLineDash([3, 3]);
           ctx.stroke();
@@ -265,18 +251,11 @@ export function StageRadar({
         ctx.beginPath();
         ctx.arc(px, py, radius, 0, Math.PI * 2);
         ctx.fillStyle = color;
-        ctx.shadowColor = color;
-        ctx.shadowBlur = isFocused ? 18 : 10;
         ctx.fill();
-        ctx.shadowBlur = 0;
-
-        ctx.lineWidth = 1.5;
-        ctx.strokeStyle = "#07080d";
-        ctx.stroke();
 
         const numText = member ? String(member.number) : String(dancer.track_id);
         ctx.font = "700 9.5px Inter, sans-serif";
-        ctx.fillStyle = "#07080d";
+        ctx.fillStyle = "#0f0f10";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(numText, px, py + 0.5);
@@ -288,12 +267,12 @@ export function StageRadar({
         const labelX = px - labelW / 2;
         const labelY = py + radius + 4;
 
-        ctx.fillStyle = "rgba(7, 8, 13, 0.82)";
+        ctx.fillStyle = "rgba(15, 15, 16, 0.8)";
         ctx.beginPath();
         ctx.roundRect(labelX, labelY, labelW, labelH, 4);
         ctx.fill();
 
-        ctx.fillStyle = isSelected ? "#ffffff" : color;
+        ctx.fillStyle = isSelected ? "#ececef" : color;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(label, px, labelY + labelH / 2 + 0.5);
@@ -339,42 +318,9 @@ export function StageRadar({
   };
 
   return (
-    <section
-      className={`flex min-h-0 flex-col overflow-hidden rounded-xl border border-white/10 bg-[#0c0e16] ${className}`}
-    >
-      <div className="flex items-center justify-between gap-2 border-b border-white/8 px-3 py-1.5 sm:px-3.5 sm:py-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <Compass className="h-4 w-4 shrink-0 text-amber-300" />
-          <span className="truncate text-xs font-semibold tracking-wider text-zinc-200 uppercase">
-            <span className="sm:hidden">2D Radar</span>
-            <span className="hidden sm:inline">Stage Formation Radar</span>
-          </span>
-          <span className="shrink-0 text-[11px] text-zinc-500">
-            {doc.stage.width_m}m × {doc.stage.depth_m}m
-          </span>
-          {mirror && (
-            <span className="inline-flex shrink-0 items-center gap-1 rounded bg-amber-400/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
-              <FlipHorizontal2 className="h-3 w-3" />
-              <span className="sm:hidden">MIRROR</span>
-              <span className="hidden sm:inline">MIRROR X</span>
-            </span>
-          )}
-        </div>
-        <span className="shrink-0 text-[11px] text-zinc-500">
-          <span className="sm:hidden">Tap node</span>
-          <span className="hidden sm:inline">Click a node to assign member</span>
-        </span>
-      </div>
-
-      <div
-        ref={containerRef}
-        className="studio-grid-bg relative min-h-0 flex-1 bg-[#070910]"
-      >
-        <canvas
-          ref={canvasRef}
-          onClick={handleClick}
-          className="h-full w-full cursor-pointer"
-        />
+    <section className={`flex min-h-0 flex-col ${className}`}>
+      <div ref={containerRef} className="relative min-h-0 flex-1 overflow-hidden rounded-lg bg-surface">
+        <canvas ref={canvasRef} onClick={handleClick} className="h-full w-full cursor-pointer" />
       </div>
     </section>
   );
