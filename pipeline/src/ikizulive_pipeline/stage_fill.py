@@ -12,6 +12,7 @@ STAGE_X_MIN = -5.5
 STAGE_X_MAX = 5.5
 STAGE_Y_MIN = -0.5
 STAGE_Y_MAX = 6.5
+STAGE_MARGIN_M = 1.5
 MAX_SPEED_MPS = 4.5
 
 LOWER_BODY_H36M_INDICES = (0, 1, 2, 3, 4, 5, 6)
@@ -22,6 +23,33 @@ def ground_pose3d(pose: np.ndarray, floor_y: float = FLOOR_ANKLE_Y_M) -> np.ndar
     min_lower = float(np.min(out[list(LOWER_BODY_H36M_INDICES), 1]))
     out[:, 1] += floor_y - min_lower
     return out
+
+
+def _in_stage_bounds(x: float, y: float) -> bool:
+    return (
+        STAGE_X_MIN - STAGE_MARGIN_M <= x <= STAGE_X_MAX + STAGE_MARGIN_M
+        and STAGE_Y_MIN - STAGE_MARGIN_M <= y <= STAGE_Y_MAX + STAGE_MARGIN_M
+    )
+
+
+def _drop_off_stage_observations(trajectories: dict[int, list[dict]]) -> int:
+    dropped = 0
+    for frames_list in trajectories.values():
+        for item in frames_list:
+            if item.get("visible", False) and not _in_stage_bounds(float(item["x"]), float(item["y"])):
+                item["visible"] = False
+                item["_observed"] = False
+                dropped += 1
+    return dropped
+
+
+def _observed_frame_indices(trajectories: dict[int, list[dict]]) -> list[int]:
+    return [
+        int(item["frame_idx"])
+        for frames_list in trajectories.values()
+        for item in frames_list
+        if item.get("visible", False) and item.get("_observed", not item.get("occluded", False))
+    ]
 
 
 def _blend_heading(ha: float, hb: float, alpha: float) -> float:
@@ -136,12 +164,8 @@ def ensure_all_10_on_stage(
         max_len = max((len(v) for v in trajectories.values()), default=0)
         frame_times = [i / fps for i in range(max_len)]
 
-    obs_frames = [
-        int(item["frame_idx"])
-        for frames_list in trajectories.values()
-        for item in frames_list
-        if item.get("visible", False) and item.get("_observed", not item.get("occluded", False))
-    ]
+    off_stage_dropped = _drop_off_stage_observations(trajectories)
+    obs_frames = _observed_frame_indices(trajectories)
     if not obs_frames:
         return {
             "active_start": 0,
@@ -299,6 +323,7 @@ def ensure_all_10_on_stage(
         "interior_filled": interior_filled,
         "pchip_gaps": pchip_gaps,
         "linear_fallback_gaps": linear_fallback_gaps,
+        "off_stage_observations_dropped": off_stage_dropped,
         "pose3d_aligned": pose3d_aligned,
         "pose3d_invalidated": pose3d_invalidated,
         "pose3d_fallback": pose3d_fallback,
