@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import gzip
 import shutil
-from pathlib import Path
 
 from .colab_runner import ColabSession
 from .paths import CHECKPOINT_PATH, PIPELINE_DIR, VideoPaths

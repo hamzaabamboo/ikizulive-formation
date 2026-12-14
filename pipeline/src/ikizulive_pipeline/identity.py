@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -17,16 +16,20 @@ from .appearance import (
 from .height_guard import HeightModel, guard_detection_foot
 
 SEED_FRAME_COUNT = 8
+SEED_MIN_GAP_FRAMES = 60
 MIN_TORSO_WIDTH_PX = 14.0
 MAX_PRIOR_MEAN_COST = 16.0
-MIN_PRIOR_MARGIN = 14.0
-MIN_PRIOR_FRAMES = 3
+MIN_SEED_FRAMES = 3
+MIN_TRACK_VOTES = 8
+MIN_VOTE_SHARE = 0.8
+TWO_UNLABELLED_MIN_MARGIN = 6.0
 CONSISTENT_MEAN_COST = 9.0
 
 
 @dataclass
 class SeedResult:
     keyframe_gt: dict[int, dict[int, str]]
+    track_labels: dict[int, str]
     report: dict = field(default_factory=dict)
 
 
@@ -69,14 +72,52 @@ def _candidate_frames(raw_frames: list[dict], features: TorsoFeatures, height_mo
     return out
 
 
-def _spread_pick(scored: list[tuple[int, float]], count: int, first: int, last: int) -> list[int]:
-    edges = np.linspace(first, last + 1, count + 1)
-    picks = []
-    for lo, hi in zip(edges[:-1], edges[1:]):
-        in_bin = [(f, s) for f, s in scored if lo <= f < hi]
-        if in_bin:
-            picks.append(max(in_bin, key=lambda item: item[1])[0])
-    return picks
+def _spread_pick(scored: list[tuple[int, float]], count: int, min_gap: int) -> list[int]:
+    picks: list[int] = []
+    for fidx, _ in sorted(scored, key=lambda item: -item[1]):
+        if all(abs(fidx - other) >= min_gap for other in picks):
+            picks.append(fidx)
+        if len(picks) == count:
+            break
+    return sorted(picks)
+
+
+def _vote_labels(
+    raw_frames: list[dict], features: TorsoFeatures, prior: list[MemberPrototype], candidates: list[int]
+) -> tuple[dict[int, dict[str, int]], dict[int, dict[int, str]], dict[int, tuple[float, float]]]:
+    votes: dict[int, dict[str, int]] = {}
+    assignments: dict[int, dict[int, str]] = {}
+    quality: dict[int, tuple[float, float]] = {}
+    for fidx in candidates:
+        dets = raw_frames[fidx]["detections"]
+        ri, ci, mean_c, _, margin = _assign(_bib_cost(features, fidx, prior, dets, False))
+        if mean_c > MAX_PRIOR_MEAN_COST:
+            continue
+        assignments[fidx] = {int(dets[di]["track_id"]): prior[mi].member_id for mi, di in zip(ri, ci)}
+        quality[fidx] = (mean_c, margin)
+        for tid, mid in assignments[fidx].items():
+            votes.setdefault(tid, {}).setdefault(mid, 0)
+            votes[tid][mid] += 1
+    return votes, assignments, quality
+
+
+def _majority(votes: dict[int, dict[str, int]]) -> dict[int, str]:
+    labels = {}
+    for tid, tally in votes.items():
+        total = sum(tally.values())
+        mid, count = max(tally.items(), key=lambda item: item[1])
+        if total >= MIN_TRACK_VOTES and count / total >= MIN_VOTE_SHARE:
+            labels[tid] = mid
+    return labels
+
+
+def _confirmed_by_votes(assignment: dict[int, str], labels: dict[int, str], expected: int, margin: float) -> bool:
+    if len(set(assignment.values())) != expected:
+        return False
+    if any(tid in labels and labels[tid] != mid for tid, mid in assignment.items()):
+        return False
+    agreeing = sum(1 for tid, mid in assignment.items() if labels.get(tid) == mid)
+    return agreeing >= expected - 1 or (agreeing >= expected - 2 and margin >= TWO_UNLABELLED_MIN_MARGIN)
 
 
 def seed_identity(
@@ -90,50 +131,43 @@ def seed_identity(
 ) -> SeedResult:
     prior, _, _ = load_prototypes(prior_path)
     prior = sorted(prior, key=lambda p: p.track_id)
-    expected = len(prior)
-    candidates = _candidate_frames(raw_frames, features, height_model, expected)
-    scored = []
-    for fidx in candidates:
-        ri, ci, mean_c, max_c, margin = _assign(_bib_cost(features, fidx, prior, raw_frames[fidx]["detections"], False))
-        if mean_c <= MAX_PRIOR_MEAN_COST and margin >= MIN_PRIOR_MARGIN:
-            scored.append((fidx, margin - mean_c))
-    active = [int(fr["frame_idx"]) for fr in raw_frames if fr["detections"]]
-    picks = _spread_pick(scored, SEED_FRAME_COUNT, min(active), max(active))
+    candidates = _candidate_frames(raw_frames, features, height_model, len(prior))
+    votes, assignments, quality = _vote_labels(raw_frames, features, prior, candidates)
+    labels = _majority(votes)
+    confirmed = [
+        (fidx, 1.0 / (1.0 + mean_c))
+        for fidx, (mean_c, margin) in quality.items()
+        if _confirmed_by_votes(assignments[fidx], labels, len(prior), margin)
+    ]
+    picks = _spread_pick(confirmed, SEED_FRAME_COUNT, SEED_MIN_GAP_FRAMES)
     report: dict = {
         "prior": prior_name,
         "candidate_frames": len(candidates),
-        "prior_matched_frames": len(scored),
+        "prior_assigned_frames": len(quality),
+        "vote_confirmed_frames": len(confirmed),
+        "labelled_track_ids": len(labels),
         "seed_frames": picks,
     }
-    if len(picks) < MIN_PRIOR_FRAMES:
+    if len(picks) < MIN_SEED_FRAMES:
         raise RuntimeError(
-            f"Bib colours do not match prior {prior_name}: {len(picks)} usable seed frames of {len(candidates)} "
-            f"ten-person frames (need {MIN_PRIOR_FRAMES}); seed identities manually"
+            f"Bib colours do not match prior {prior_name}: {len(picks)} vote-confirmed seed frames of "
+            f"{len(candidates)} ten-person frames (need {MIN_SEED_FRAMES}); seed identities manually"
         )
 
-    def build_gt(frames: list[int], protos: list[MemberPrototype], use_pants: bool) -> dict[int, dict[int, str]]:
-        gt = {}
-        for fidx in frames:
-            dets = raw_frames[fidx]["detections"]
-            ri, ci, *_ = _assign(_bib_cost(features, fidx, protos, dets, use_pants))
-            gt[fidx] = {int(dets[di]["track_id"]): protos[mi].member_id for mi, di in zip(ri, ci)}
-        return gt
-
-    first_gt = build_gt(picks, prior, False)
-    estimated = seed_prototypes_from_keyframes(raw_frames, features, roster_path, first_gt)
-    estimated = sorted(estimated, key=lambda p: p.track_id)
+    first_gt = {fidx: assignments[fidx] for fidx in picks}
+    estimated = sorted(seed_prototypes_from_keyframes(raw_frames, features, roster_path, first_gt), key=lambda p: p.track_id)
     refined_gt: dict[int, dict[int, str]] = {}
     consistency = {}
     for fidx in picks:
         dets = raw_frames[fidx]["detections"]
-        ri, ci, mean_c, max_c, margin = _assign(_bib_cost(features, fidx, estimated, dets, True))
+        ri, ci, mean_c, _, margin = _assign(_bib_cost(features, fidx, estimated, dets, True))
         assignment = {int(dets[di]["track_id"]): estimated[mi].member_id for mi, di in zip(ri, ci)}
         consistency[fidx] = {"mean_cost": round(mean_c, 2), "margin": round(margin, 2), "same_as_prior_assignment": assignment == first_gt[fidx]}
         if assignment == first_gt[fidx] and mean_c <= CONSISTENT_MEAN_COST:
             refined_gt[fidx] = assignment
-    if len(refined_gt) < MIN_PRIOR_FRAMES:
+    if len(refined_gt) < MIN_SEED_FRAMES:
         raise RuntimeError(f"Only {len(refined_gt)} seed frames stay consistent after per-video prototype re-estimation")
     seed_prototypes_from_keyframes(raw_frames, features, roster_path, refined_gt, prototypes_out_path=out_path)
     report["consistency"] = {str(k): v for k, v in consistency.items()}
     report["final_seed_frames"] = sorted(refined_gt)
-    return SeedResult(keyframe_gt=refined_gt, report=report)
+    return SeedResult(keyframe_gt=refined_gt, track_labels=labels, report=report)

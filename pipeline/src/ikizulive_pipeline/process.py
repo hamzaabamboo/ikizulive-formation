@@ -6,7 +6,6 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import cv2
 
 from shared.schema.formation import FormationDocument
 
@@ -113,18 +112,17 @@ def _stage_identity(t: Target) -> dict:
     result = seed_identity(frames, features, ROSTER_PATH, REFERENCE_PROTOTYPES_PATH, h_model, p.prototypes, "reference bib prototypes")
     report = result.report
     if p.video_id == REFERENCE_VIDEO_ID:
-        report["agreement_with_hand_labelled_keyframes"] = _compare_with_hand_labels(frames, result.keyframe_gt)
+        report["agreement_with_hand_labelled_keyframes"] = _compare_with_hand_labels(result.track_labels)
     p.file("identity_report.json").write_text(json.dumps(report, indent=1))
     return {"seed_frames": report["final_seed_frames"]}
 
 
-def _compare_with_hand_labels(frames: list[dict], seeded: dict[int, dict[int, str]]) -> dict:
+def _compare_with_hand_labels(track_labels: dict[int, str]) -> dict:
     result = {}
     for fidx, hand in PV9_KEYFRAME_GT.items():
-        if fidx not in seeded:
-            continue
-        ok = sum(1 for tid, mid in hand.items() if seeded[fidx].get(tid) == mid)
-        result[str(fidx)] = f"{ok}/{len(hand)}"
+        ok = sum(1 for tid, mid in hand.items() if track_labels.get(tid) == mid)
+        wrong = sum(1 for tid, mid in hand.items() if tid in track_labels and track_labels[tid] != mid)
+        result[str(fidx)] = f"{ok}/{len(hand)} agree, {wrong} wrong, {len(hand) - ok - wrong} unlabelled"
     return result
 
 

@@ -13,6 +13,11 @@ from .calibration import project_uv_batch
 from .height_guard import HeightModel, guard_detection_foot
 
 
+ANCHOR_MEAN_MAX = 4.5
+ANCHOR_MAX_MAX = 11.5
+ANCHOR_MIN_SWAP = 0.9
+
+
 @dataclass
 class MemberPrototype:
     track_id: int
@@ -425,7 +430,7 @@ def discover_clean_anchors(
             for a in range(10)
             for b in range(a + 1, 10)
         )
-        if mean_c < 4.5 and max_c < 11.5 and min_swap > 0.9:
+        if mean_c < ANCHOR_MEAN_MAX and max_c < ANCHOR_MAX_MAX and min_swap > ANCHOR_MIN_SWAP:
             uv_arr = np.array([[g[0], g[1]] for g in guarded], dtype=np.float64)
             xy_arr = project_uv_batch(uv_arr, matrix)
             assign = {protos[m].track_id: int(d) for m, d in zip(ri, ci)}

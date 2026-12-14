@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import urllib.parse
+import urllib.request
 from pathlib import Path
 
 from .paths import VideoPaths
@@ -37,11 +39,9 @@ def download_video(paths: VideoPaths) -> dict:
 
 
 def fetch_title(video_id: str) -> str:
-    out = subprocess.run(
-        ["yt-dlp", "--no-playlist", "--skip-download", "--print", "title", f"https://www.youtube.com/watch?v={video_id}"],
-        check=True, capture_output=True, text=True, env=ENV,
-    )
-    return out.stdout.strip()
+    query = urllib.parse.urlencode({"url": f"https://www.youtube.com/watch?v={video_id}", "format": "json"})
+    with urllib.request.urlopen(f"https://www.youtube.com/oembed?{query}", timeout=30) as response:
+        return json.load(response)["title"]
 
 
 def probe_video(video: Path) -> dict:

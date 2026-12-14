@@ -55,14 +55,14 @@ def render_contact_sheet(doc: FormationDocument, video_path: Path, frame_idx: in
     roster = {m.id: m for m in doc.roster}
     frame = doc.frames[frame_idx]
     drawn = [d for d in frame.dancers if d.visible and not d.occluded]
-    for d in drawn:
+    for order, d in enumerate(sorted(drawn, key=lambda item: item.bbox[0])):
         member = roster.get(d.member_id)
         color = member.color if member else "#ffffff"
         x1, y1, x2, y2 = d.bbox
         draw.rectangle((x1, y1, x2, y2), outline="#000000", width=7)
         draw.rectangle((x1, y1, x2, y2), outline=color, width=4)
         label = f"{member.short_name} {d.member_id}" if member else str(d.member_id)
-        tx, ty = x1 + 4, max(0, y1 - 34)
+        tx, ty = x1 + 4, max(0, y1 - 34 - (order % 2) * 34)
         box = draw.textbbox((tx, ty), label, font=font)
         draw.rectangle((box[0] - 3, box[1] - 2, box[2] + 3, box[3] + 3), fill="#000000")
         draw.text((tx, ty), label, fill="#ffffff", font=font)
