@@ -16,7 +16,7 @@ from .formation_build import build_formation
 from .gpu_stages import lift_on_colab, track_on_colab
 from .height_guard import fit_perspective_height_model
 from .homography import decide_homography, foot_points
-from .identity import seed_identity
+from .identity import load_manual_keyframes, seed_identity
 from .appearance import extract_or_load_torso_features
 from .music import analyze_music
 from .paths import (
@@ -109,7 +109,7 @@ def _stage_identity(t: Target) -> dict:
     frames = raw["frames"]
     features = extract_or_load_torso_features(p.video, frames, p.features)
     h_model = fit_perspective_height_model(frames)
-    result = seed_identity(frames, features, ROSTER_PATH, REFERENCE_PROTOTYPES_PATH, h_model, p.prototypes, "reference bib prototypes")
+    result = seed_identity(frames, features, ROSTER_PATH, REFERENCE_PROTOTYPES_PATH, h_model, p.prototypes, "reference bib prototypes", load_manual_keyframes(p.manual_keyframes))
     report = result.report
     if p.video_id == REFERENCE_VIDEO_ID:
         report["agreement_with_hand_labelled_keyframes"] = _compare_with_hand_labels(result.track_labels)

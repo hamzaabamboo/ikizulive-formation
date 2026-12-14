@@ -9,6 +9,7 @@ OUTPUT_ROOT = REPO_ROOT / "data" / "output"
 ROSTER_PATH = REPO_ROOT / "shared" / "roster" / "ikizulive.json"
 DEFAULT_HOMOGRAPHY_PATH = PIPELINE_DIR / "homography_default.json"
 REFERENCE_PROTOTYPES_PATH = PIPELINE_DIR / "member_prototypes.json"
+MANUAL_KEYFRAMES_DIR = PIPELINE_DIR / "manual_keyframes"
 REFERENCE_VIDEO_ID = "PV9lbj7hH5k"
 CHECKPOINT_PATH = PIPELINE_DIR / "checkpoints" / "FT_MB_lite_h36m_global_lite.bin"
 
@@ -24,6 +25,10 @@ class VideoPaths:
 
     def file(self, name: str) -> Path:
         return self.dir / name
+
+    @property
+    def manual_keyframes(self) -> Path:
+        return MANUAL_KEYFRAMES_DIR / f"{self.video_id}.json"
 
     @property
     def video(self) -> Path:

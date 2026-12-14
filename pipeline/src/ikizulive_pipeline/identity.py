@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -120,6 +121,13 @@ def _confirmed_by_votes(assignment: dict[int, str], labels: dict[int, str], expe
     return agreeing >= expected - 1 or (agreeing >= expected - 2 and margin >= TWO_UNLABELLED_MIN_MARGIN)
 
 
+def load_manual_keyframes(path: Path) -> dict[int, dict[int, str]]:
+    if not path.exists():
+        return {}
+    data = json.loads(path.read_text())
+    return {int(f): {int(t): str(m) for t, m in tm.items()} for f, tm in data.items()}
+
+
 def seed_identity(
     raw_frames: list[dict],
     features: TorsoFeatures,
@@ -128,6 +136,7 @@ def seed_identity(
     height_model: HeightModel,
     out_path: Path,
     prior_name: str,
+    manual_keyframes: dict[int, dict[int, str]] | None = None,
 ) -> SeedResult:
     prior, _, _ = load_prototypes(prior_path)
     prior = sorted(prior, key=lambda p: p.track_id)
@@ -167,7 +176,10 @@ def seed_identity(
             refined_gt[fidx] = assignment
     if len(refined_gt) < MIN_SEED_FRAMES:
         raise RuntimeError(f"Only {len(refined_gt)} seed frames stay consistent after per-video prototype re-estimation")
+    manual = manual_keyframes or {}
+    refined_gt = {**refined_gt, **manual}
     seed_prototypes_from_keyframes(raw_frames, features, roster_path, refined_gt, prototypes_out_path=out_path)
+    report["manual_keyframes"] = sorted(manual)
     report["consistency"] = {str(k): v for k, v in consistency.items()}
     report["final_seed_frames"] = sorted(refined_gt)
     return SeedResult(keyframe_gt=refined_gt, track_labels=labels, report=report)
