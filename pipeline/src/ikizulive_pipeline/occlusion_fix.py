@@ -129,7 +129,7 @@ def claim_unassigned(doc: dict, raw_frames: list, proj: Projector, fps: float) -
         hidden = [d for d in frame["dancers"] if d.get("visible") is not False and d.get("occluded")]
         if not hidden:
             continue
-        dets = raw_frames[i].get("detections", raw_frames[i].get("dancers", []))
+        dets = raw_frames[i].get("detections", raw_frames[i].get("dancers", [])) + raw_frames[i].get("extra_detections", [])
         vis = _visible_boxes(frame)
         free = [r for r in dets if _overlap_any(r["bbox"], vis) < CLAIMED_COVER]
         if not free:
