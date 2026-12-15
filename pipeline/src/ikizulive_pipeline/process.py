@@ -139,7 +139,7 @@ def _stage_pass_b(t: Target) -> dict:
 
 def _stage_stabilize(t: Target) -> dict:
     p = t.paths
-    stabilize_file(p.formation_raw, p.formation, p.stabilize_report)
+    stabilize_file(p.formation_raw, p.formation, p.stabilize_report, p.raw_tracks, p.homography)
     return {}
 
 
