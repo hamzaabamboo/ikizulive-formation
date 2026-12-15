@@ -16,6 +16,8 @@ LEDGER = Path(os.environ.get(
 ))
 MIN_BALANCE_CU = 50.0
 POLL_SECONDS = 30
+UPLOAD_ATTEMPTS = 3
+UPLOAD_RETRY_SECONDS = 10
 ENV = {**os.environ, "DO_NOT_TRACK": "1"}
 
 
@@ -79,7 +81,17 @@ class ColabSession:
             print(json.dumps(self.report), flush=True)
 
     def upload(self, local: Path, remote: str) -> None:
-        colab("upload", "-s", self.name, str(local), remote)
+        parent = remote.rsplit("/", 1)[0]
+        subprocess.run(
+            [str(COLAB_BIN), "--auth", "adc", "exec", "-s", self.name],
+            input=f"import os;os.makedirs({parent!r},exist_ok=True)", check=True, capture_output=True, text=True, env=ENV,
+        )
+        for attempt in range(UPLOAD_ATTEMPTS):
+            result = colab("upload", "-s", self.name, str(local), remote, check=False)
+            if result.returncode == 0:
+                return
+            time.sleep(UPLOAD_RETRY_SECONDS * (attempt + 1))
+        raise RuntimeError(f"upload of {local} failed after {UPLOAD_ATTEMPTS} attempts: {result.stderr or result.stdout}")
 
     def download(self, remote: str, local: Path) -> None:
         local.parent.mkdir(parents=True, exist_ok=True)
