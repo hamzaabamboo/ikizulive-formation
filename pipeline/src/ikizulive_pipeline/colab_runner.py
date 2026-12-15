@@ -18,6 +18,7 @@ MIN_BALANCE_CU = 50.0
 POLL_SECONDS = 30
 UPLOAD_ATTEMPTS = 3
 UPLOAD_RETRY_SECONDS = 10
+EXEC_GRACE_SECONDS = 30
 ENV = {**os.environ, "DO_NOT_TRACK": "1"}
 
 
@@ -104,7 +105,7 @@ class ColabSession:
         code = f"import subprocess;r=subprocess.run({command!r},shell=True,capture_output=True,text=True);print(r.stdout+r.stderr)"
         out = subprocess.run(
             [str(COLAB_BIN), "--auth", "adc", "exec", "-s", self.name, "--timeout", str(timeout)],
-            input=code, check=True, capture_output=True, text=True, env=ENV,
+            input=code, check=True, capture_output=True, text=True, env=ENV, timeout=timeout + EXEC_GRACE_SECONDS,
         )
         return out.stdout
 
@@ -120,7 +121,11 @@ class ColabSession:
                 f"if [ -f {done} ]; then echo STATE=DONE; elif [ -f {fail} ]; then echo STATE=FAIL; "
                 f"else echo STATE=RUN; fi; tail -n 1 {log}"
             )
-            lines = self.sh(probe, timeout=60).strip().splitlines()
+            try:
+                lines = self.sh(probe, timeout=60).strip().splitlines()
+            except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as err:
+                print(f"[{label}] probe failed, retrying: {type(err).__name__}", flush=True)
+                continue
             state = lines[0] if lines else "STATE=RUN"
             tail = lines[-1] if len(lines) > 1 else ""
             if tail != last:
