@@ -8,6 +8,7 @@ SPEED_MARGIN = 0.95
 FINAL_SPEED_MARGIN = 0.97
 CLAMP_ROUNDS = 400
 CLAMP_MARGIN = 0.98
+CLAIM_JITTER_M = 0.15
 
 
 def enforce_speed(doc: dict, proj: Projector, fps: float) -> dict:
@@ -26,7 +27,7 @@ def enforce_speed(doc: dict, proj: Projector, fps: float) -> dict:
                     o = track[j] if 0 <= j < len(track) else None
                     if o is None or o.get("visible") is False or o.get("occluded"):
                         continue
-                    if np.hypot(o["x"] - d["x"], o["y"] - d["y"]) > max_step:
+                    if np.hypot(o["x"] - d["x"], o["y"] - d["y"]) > max_step + CLAIM_JITTER_M:
                         d["occluded"], d["claimed"], changed = True, False, True
                         reverted += 1
                         break
@@ -42,7 +43,7 @@ def enforce_speed(doc: dict, proj: Projector, fps: float) -> dict:
                     continue
                 if last_seen is not None and i - last_seen > 1:
                     p, q = track[last_seen], d
-                    if np.hypot(q["x"] - p["x"], q["y"] - p["y"]) > (i - last_seen) * max_step:
+                    if np.hypot(q["x"] - p["x"], q["y"] - p["y"]) > (i - last_seen) * max_step + CLAIM_JITTER_M:
                         bad = q if q.get("claimed") else p if p.get("claimed") else None
                         if bad is not None:
                             bad["occluded"], bad["claimed"], changed = True, False, True

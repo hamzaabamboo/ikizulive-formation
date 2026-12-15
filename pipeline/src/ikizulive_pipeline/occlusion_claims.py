@@ -129,7 +129,7 @@ def revert_jumping_claims(doc: dict, fps: float) -> int:
                 if not 0 <= j < len(frames):
                     continue
                 o = next((x for x in frames[j]["dancers"] if x["member_id"] == d["member_id"]), None)
-                if o is None or o.get("visible") is False:
+                if o is None or o.get("visible") is False or o.get("occluded"):
                     continue
                 if np.hypot(o["x"] - d["x"], o["y"] - d["y"]) > MAX_SPEED_MPS / fps + CLAIM_STEP_NOISE_M:
                     d["occluded"] = True
