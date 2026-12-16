@@ -13,6 +13,7 @@ export interface VideoClock {
   play: () => void;
   pause: () => void;
   seek: (t: number) => void;
+  stalled: () => boolean;
   setRate: (rate: number) => void;
   setVolume: (volume: number) => void;
   setMuted: (muted: boolean) => void;
@@ -40,6 +41,7 @@ interface YTPlayer {
   seekTo: (seconds: number, allowSeekAhead: boolean) => void;
   getCurrentTime: () => number;
   getDuration: () => number;
+  getVideoLoadedFraction: () => number;
   setPlaybackRate: (rate: number) => void;
   setVolume: (volume: number) => void;
   mute: () => void;
@@ -74,8 +76,10 @@ declare global {
 const YT_STATE_ENDED = 0;
 const YT_STATE_PLAYING = 1;
 const YT_STATE_BUFFERING = 3;
-const YT_FRESH_SNAP_SEC = 0.1;
-const YT_FRESH_GAIN = 0.5;
+const YT_MAX_EXTRAPOLATE_SEC = 0.3;
+const YT_SEEK_SETTLED_SEC = 0.5;
+const YT_SEEK_TIMEOUT_MS = 1000;
+const YT_LOADED_SLACK_SEC = 0.05;
 
 let apiPromise: Promise<YTNamespace> | null = null;
 
@@ -122,12 +126,24 @@ export async function createYouTubeClock({
   container.replaceChildren(host);
 
   let player: YTPlayer | null = null;
-  let estimate = startSeconds;
-  let lastWall = performance.now();
-  let lastRaw = Number.NaN;
+  let rawValue = startSeconds;
+  let rawWall = performance.now();
+  let ytState = -1;
   let advancing = false;
   let rate = 1;
   let wantPaused = true;
+  let seekTarget: number | null = null;
+  let seekWall = 0;
+  let seekFrom = startSeconds;
+  let superseded: number[] = [];
+  let drift = 0;
+  let driftWall = performance.now();
+
+  const accrueDrift = () => {
+    const wall = performance.now();
+    if (advancing) drift += ((wall - driftWall) / 1000) * rate;
+    driftWall = wall;
+  };
 
   const ready = new Promise<void>((resolve, reject) => {
     player = new YT.Player(host, {
@@ -152,13 +168,14 @@ export async function createYouTubeClock({
           resolve();
         },
         onStateChange: ({ data }) => {
+          ytState = data;
           if (wantPaused && (data === YT_STATE_PLAYING || data === YT_STATE_BUFFERING)) {
             if (data === YT_STATE_PLAYING) player?.pauseVideo();
             return;
           }
-          const wasAdvancing = advancing;
+          accrueDrift();
           advancing = data === YT_STATE_PLAYING;
-          if (advancing && !wasAdvancing) lastWall = performance.now();
+          rawWall = performance.now();
           if (data === YT_STATE_ENDED) handlers.onEnded();
           handlers.onPlayingChange(data === YT_STATE_PLAYING || data === YT_STATE_BUFFERING);
         },
@@ -174,18 +191,39 @@ export async function createYouTubeClock({
   const p = player as unknown as YTPlayer;
   handlers.onDuration(p.getDuration());
 
+  const seekPending = (raw: number) => {
+    if (seekTarget === null) return false;
+    accrueDrift();
+    const elapsed = performance.now() - seekWall;
+    const offTarget = Math.abs(raw - seekTarget);
+    const reached =
+      offTarget <= YT_SEEK_SETTLED_SEC &&
+      offTarget <= Math.abs(raw - (seekFrom + drift)) &&
+      superseded.every((stale) => offTarget < Math.abs(raw - (stale + drift)));
+    if (!reached && (elapsed <= YT_SEEK_TIMEOUT_MS || ytState === YT_STATE_BUFFERING)) return true;
+    seekTarget = null;
+    superseded = [];
+    rawWall = performance.now();
+    return false;
+  };
+
   const now = () => {
-    const wall = performance.now();
-    if (advancing) estimate += ((wall - lastWall) / 1000) * rate;
-    lastWall = wall;
     const raw = p.getCurrentTime();
-    if (raw !== lastRaw) {
-      lastRaw = raw;
-      const err = raw - estimate;
-      estimate =
-        !advancing || Math.abs(err) > YT_FRESH_SNAP_SEC ? raw : estimate + err * YT_FRESH_GAIN;
+    const wall = performance.now();
+    if (seekPending(raw)) return seekTarget as number;
+    if (raw !== rawValue) {
+      rawValue = raw;
+      rawWall = wall;
     }
-    return estimate;
+    if (!advancing) return rawValue;
+    return rawValue + Math.min((wall - rawWall) / 1000, YT_MAX_EXTRAPOLATE_SEC) * rate;
+  };
+
+  const stalled = () => {
+    if (ytState === YT_STATE_BUFFERING) return true;
+    if (seekPending(p.getCurrentTime())) return true;
+    const total = p.getDuration();
+    return total > 0 && p.getCurrentTime() > p.getVideoLoadedFraction() * total + YT_LOADED_SLACK_SEC;
   };
 
   return {
@@ -198,16 +236,24 @@ export async function createYouTubeClock({
     },
     pause: () => {
       wantPaused = true;
+      accrueDrift();
       advancing = false;
       p.pauseVideo();
     },
     seek: (t) => {
+      superseded = seekPending(p.getCurrentTime()) ? [...superseded, seekTarget as number] : [];
+      seekFrom = p.getCurrentTime();
+      drift = 0;
+      driftWall = performance.now();
+      seekTarget = t;
+      rawValue = t;
+      rawWall = performance.now();
+      seekWall = rawWall;
       p.seekTo(t, true);
-      estimate = t;
-      lastRaw = p.getCurrentTime();
-      lastWall = performance.now();
     },
+    stalled,
     setRate: (next) => {
+      accrueDrift();
       rate = next;
       p.setPlaybackRate(next);
     },
@@ -246,6 +292,7 @@ export function createFileClock(
     seek: (t) => {
       video.currentTime = t;
     },
+    stalled: () => video.seeking || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA,
     setRate: (rate) => {
       video.playbackRate = rate;
     },

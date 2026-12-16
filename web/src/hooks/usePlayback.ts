@@ -44,6 +44,7 @@ export function usePlayback(audio: AudioGrid, docDuration: number, locked = fals
   const [loopMode, setLoopMode] = useState<LoopMode>("none");
   const [loopRange, setLoopRange] = useState<LoopRange | null>(null);
   const [metronomeEnabled, setMetronomeEnabled] = useState(false);
+  const [stalled, setStalled] = useState(false);
 
   const clockRef = useRef<VideoClock | null>(null);
   const loopRangeRef = useRef<LoopRange | null>(null);
@@ -91,24 +92,30 @@ export function usePlayback(audio: AudioGrid, docDuration: number, locked = fals
   }, [clock, muted, volume]);
 
   useEffect(() => {
-    if (!isPlaying) return;
-    let rafId = 0;
-    if (clock) {
-      const tick = () => {
-        const activeLoop = loopRangeRef.current;
-        const t = clock.now();
-        if (activeLoop && t >= activeLoop.end) {
-          clock.seek(activeLoop.start);
-          setCurrentTime(activeLoop.start);
-        } else {
-          setCurrentTime(t);
-        }
-        rafId = requestAnimationFrame(tick);
-      };
-      rafId = requestAnimationFrame(tick);
-      return () => cancelAnimationFrame(rafId);
+    if (!clock) {
+      setStalled(false);
+      return;
     }
+    let rafId = 0;
+    const tick = () => {
+      const activeLoop = isPlaying ? loopRangeRef.current : null;
+      const t = clock.now();
+      if (activeLoop && t >= activeLoop.end) {
+        clock.seek(activeLoop.start);
+        setCurrentTime(activeLoop.start);
+      } else {
+        setCurrentTime((prev) => (Math.abs(prev - t) > 1e-3 ? t : prev));
+      }
+      setStalled(clock.stalled());
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [clock, isPlaying]);
 
+  useEffect(() => {
+    if (clock || !isPlaying) return;
+    let rafId = 0;
     let lastTs = performance.now();
     const tickDemo = (now: number) => {
       const dt = Math.min(0.1, (now - lastTs) / 1000);
@@ -202,6 +209,7 @@ export function usePlayback(audio: AudioGrid, docDuration: number, locked = fals
       metronomeRef.current?.reset();
       setCurrentTime(clamped);
       clock?.seek(clamped);
+      if (clock) setStalled(clock.stalled());
     },
     [clock, duration],
   );
@@ -285,6 +293,7 @@ export function usePlayback(audio: AudioGrid, docDuration: number, locked = fals
     getTime,
     duration,
     isPlaying,
+    stalled,
     currentTime,
     playbackRate,
     volume,

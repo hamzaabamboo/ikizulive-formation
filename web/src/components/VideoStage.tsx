@@ -27,6 +27,7 @@ interface VideoStageProps {
   selectedTrackId: number | null;
   mirror: boolean;
   showOverlay: boolean;
+  stalled: boolean;
   followPath: CropPath | null;
   getTime: () => number;
   clockHandlers: Omit<VideoClockHandlers, "onError">;
@@ -48,6 +49,7 @@ export function VideoStage({
   selectedTrackId,
   mirror,
   showOverlay,
+  stalled,
   followPath,
   getTime,
   clockHandlers,
@@ -152,7 +154,7 @@ export function VideoStage({
       if (!ctx) return;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, rect.width, rect.height);
-      if (!showOverlay || (source.kind === "none" && loading)) return;
+      if (!showOverlay || stalled || (source.kind === "none" && loading)) return;
       drawOverlay(ctx, geometry, {
         doc,
         dancers,
@@ -176,7 +178,7 @@ export function VideoStage({
       ro.disconnect();
       if (zoomEl) zoomEl.style.transform = "";
     };
-  }, [dancers, doc, focusMemberId, followPath, loading, memberById, mirror, selectedTrackId, showOverlay, source.kind]);
+  }, [dancers, doc, focusMemberId, followPath, loading, memberById, mirror, selectedTrackId, showOverlay, source.kind, stalled]);
 
   const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const box = boxRef.current;
@@ -269,7 +271,7 @@ export function VideoStage({
           onClick={onToggleOverlay}
           aria-pressed={showOverlay}
           aria-label="Overlay"
-          className="btn btn-secondary absolute right-2 top-2 max-w-[calc(100%-1rem)] bg-black/60 min-w-9 px-0 backdrop-blur-sm hover:!bg-black/80 @sm:px-3"
+          className="btn btn-secondary absolute right-2 top-2 max-w-[calc(100%-1rem)] bg-black/60 min-h-11 min-w-11 fine:min-h-0 fine:min-w-9 px-0 backdrop-blur-sm hover:!bg-black/80 @sm:px-3"
         >
           {showOverlay ? <Eye className="h-4 w-4" aria-hidden="true" /> : <EyeOff className="h-4 w-4" aria-hidden="true" />}
           <span className="hidden @sm:inline">Overlay</span>

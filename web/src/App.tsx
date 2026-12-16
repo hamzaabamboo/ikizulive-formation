@@ -173,6 +173,7 @@ export function App() {
               selectedTrackId={selectedTrackId}
               mirror={mirror}
               showOverlay={showOverlay}
+              stalled={playback.stalled}
               followPath={follow ? camPath : null}
               getTime={playback.getTime}
               clockHandlers={playback.clockHandlers}
