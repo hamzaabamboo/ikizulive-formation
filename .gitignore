@@ -23,3 +23,6 @@ pipeline/checkpoints/
 web/public/sample/
 web/public/mediapipe/
 anti-slop/
+promo/out/
+promo/ui/
+data/backup/

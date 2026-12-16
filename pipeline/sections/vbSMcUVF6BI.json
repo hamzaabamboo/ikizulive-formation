@@ -1,0 +1,42 @@
+[
+ {
+  "label": "Intro",
+  "start": 0.0,
+  "end": 9.84
+ },
+ {
+  "label": "Chorus 1",
+  "start": 9.84,
+  "end": 31.201
+ },
+ {
+  "label": "Verse 1",
+  "start": 31.201,
+  "end": 60.002
+ },
+ {
+  "label": "Chorus 2",
+  "start": 60.002,
+  "end": 81.963
+ },
+ {
+  "label": "Verse 2",
+  "start": 81.963,
+  "end": 136.325
+ },
+ {
+  "label": "Chorus 3",
+  "start": 136.325,
+  "end": 160.446
+ },
+ {
+  "label": "Bridge",
+  "start": 160.446,
+  "end": 184.447
+ },
+ {
+  "label": "Chorus 4",
+  "start": 184.447,
+  "end": 228.609
+ }
+]

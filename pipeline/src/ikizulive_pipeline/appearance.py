@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+
 import json
 import math
 from dataclasses import dataclass
@@ -141,6 +143,7 @@ def extract_or_load_torso_features(
     for i, fr in enumerate(raw_frames):
         offsets[i + 1] = offsets[i] + len(fr["detections"])
     total_dets = int(offsets[-1])
+    digest = hashlib.sha1(json.dumps([d["keypoints"] for fr in raw_frames for d in fr["detections"]]).encode()).hexdigest()
 
     if cache_path.exists():
         try:
@@ -149,6 +152,8 @@ def extract_or_load_torso_features(
                 int(data["num_frames"]) == n_frames
                 and int(data["total_dets"]) == total_dets
                 and np.array_equal(data["frame_offsets"], offsets)
+                and "keypoint_digest" in data
+                and str(data["keypoint_digest"]) == digest
             ):
                 return TorsoFeatures(
                     bib_lab=data["bib_lab"].astype(np.float32),
@@ -193,6 +198,7 @@ def extract_or_load_torso_features(
         num_frames=np.int32(n_frames),
         total_dets=np.int32(total_dets),
         frame_offsets=offsets,
+        keypoint_digest=np.array(digest),
         bib_lab=bib_lab,
         bib_valid=bib_valid,
         pants_lab=pants_lab,

@@ -29,7 +29,7 @@ def load_or_run_tracks(raw_tracks_path: Path, video_path: Path, force_track: boo
     if raw_tracks_path.exists() and not force_track:
         return json.loads(raw_tracks_path.read_text())
 
-    from pipeline.colab_track import compute_foot_uv, compute_heading
+    from pipeline.track_features import compute_foot_uv, compute_heading
     from ultralytics import YOLO
 
     cap = cv2.VideoCapture(str(video_path))

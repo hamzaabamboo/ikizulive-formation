@@ -16,18 +16,19 @@ from .formation_build import build_formation
 from .gpu_stages import lift_on_colab, track_on_colab
 from .height_guard import fit_perspective_height_model
 from .homography import decide_homography, foot_points
-from .identity import load_manual_keyframes, seed_identity
+from .identity import seed_identity
+from .label_remap import load_keyframe_labels, resolve_labels
 from .appearance import extract_or_load_torso_features
 from .music import analyze_music
 from .paths import (
     DEFAULT_HOMOGRAPHY_PATH,
     OUTPUT_ROOT,
+    REFERENCE_KEYFRAMES_PATH,
     REFERENCE_PROTOTYPES_PATH,
     REFERENCE_VIDEO_ID,
     ROSTER_PATH,
     VideoPaths,
 )
-from .reference_gt import PV9_KEYFRAME_GT
 from .stabilize_run import stabilize_file
 from .stage_state import STAGES, StageState
 from .verify import (
@@ -51,6 +52,8 @@ class Target:
 @dataclass
 class RunConfig:
     gpu: str = "T4"
+    tracker: str = "mhmr2"
+    colab_session: str | None = None
     force: str | None = None
     until: str = STAGES[-1]
     gpu_reports: list[dict] = field(default_factory=list)
@@ -109,17 +112,21 @@ def _stage_identity(t: Target) -> dict:
     frames = raw["frames"]
     features = extract_or_load_torso_features(p.video, frames, p.features)
     h_model = fit_perspective_height_model(frames)
-    result = seed_identity(frames, features, ROSTER_PATH, REFERENCE_PROTOTYPES_PATH, h_model, p.prototypes, "reference bib prototypes", load_manual_keyframes(p.manual_keyframes))
+    manual, manual_resolution = resolve_labels(load_keyframe_labels(p.manual_keyframes), frames)
+    result = seed_identity(frames, features, ROSTER_PATH, REFERENCE_PROTOTYPES_PATH, h_model, p.prototypes, "reference bib prototypes", manual)
     report = result.report
+    report["manual_keyframes_resolution"] = manual_resolution
     if p.video_id == REFERENCE_VIDEO_ID:
-        report["agreement_with_hand_labelled_keyframes"] = _compare_with_hand_labels(result.track_labels)
+        hand, hand_resolution = resolve_labels(load_keyframe_labels(REFERENCE_KEYFRAMES_PATH), frames)
+        report["hand_label_resolution"] = hand_resolution
+        report["agreement_with_hand_labelled_keyframes"] = _compare_with_hand_labels(result.track_labels, hand)
     p.file("identity_report.json").write_text(json.dumps(report, indent=1))
     return {"seed_frames": report["final_seed_frames"]}
 
 
-def _compare_with_hand_labels(track_labels: dict[int, str]) -> dict:
+def _compare_with_hand_labels(track_labels: dict[int, str], hand_labels: dict[int, dict[int, str]]) -> dict:
     result = {}
-    for fidx, hand in PV9_KEYFRAME_GT.items():
+    for fidx, hand in hand_labels.items():
         ok = sum(1 for tid, mid in hand.items() if track_labels.get(tid) == mid)
         wrong = sum(1 for tid, mid in hand.items() if tid in track_labels and track_labels[tid] != mid)
         result[str(fidx)] = f"{ok}/{len(hand)} agree, {wrong} wrong, {len(hand) - ok - wrong} unlabelled"
@@ -186,7 +193,11 @@ def run_stage(targets: list[Target], stage: str, cfg: RunConfig) -> None:
     print(f"== {stage}: {len(todo)} to run, {skipped} cached", flush=True)
     if stage in GPU_STAGES and todo:
         try:
-            report = GPU_STAGES[stage]([t.paths for t in todo], cfg.gpu)
+            paths = [t.paths for t in todo]
+            if stage == "track":
+                report = track_on_colab(paths, cfg.gpu, cfg.tracker, cfg.colab_session)
+            else:
+                report = GPU_STAGES[stage](paths, cfg.gpu, cfg.colab_session)
         except Exception:
             for t in todo:
                 t.error = f"{stage}: {traceback.format_exc(limit=3)}"

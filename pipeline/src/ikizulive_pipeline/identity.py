@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -119,13 +118,6 @@ def _confirmed_by_votes(assignment: dict[int, str], labels: dict[int, str], expe
         return False
     agreeing = sum(1 for tid, mid in assignment.items() if labels.get(tid) == mid)
     return agreeing >= expected - 1 or (agreeing >= expected - 2 and margin >= TWO_UNLABELLED_MIN_MARGIN)
-
-
-def load_manual_keyframes(path: Path) -> dict[int, dict[int, str]]:
-    if not path.exists():
-        return {}
-    data = json.loads(path.read_text())
-    return {int(f): {int(t): str(m) for t, m in tm.items()} for f, tm in data.items()}
 
 
 def seed_identity(

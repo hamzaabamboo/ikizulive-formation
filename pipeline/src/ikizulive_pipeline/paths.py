@@ -11,7 +11,10 @@ DEFAULT_HOMOGRAPHY_PATH = PIPELINE_DIR / "homography_default.json"
 REFERENCE_PROTOTYPES_PATH = PIPELINE_DIR / "member_prototypes.json"
 MANUAL_KEYFRAMES_DIR = PIPELINE_DIR / "manual_keyframes"
 REFERENCE_VIDEO_ID = "PV9lbj7hH5k"
+REFERENCE_KEYFRAMES_PATH = PIPELINE_DIR / "reference" / f"{REFERENCE_VIDEO_ID}.keyframes.json"
 CHECKPOINT_PATH = PIPELINE_DIR / "checkpoints" / "FT_MB_lite_h36m_global_lite.bin"
+ANNY_DIR = PIPELINE_DIR / "anny"
+SECTIONS_DIR = PIPELINE_DIR / "sections"
 
 
 @dataclass(frozen=True)

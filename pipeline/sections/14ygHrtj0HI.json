@@ -1,0 +1,57 @@
+[
+ {
+  "label": "Intro",
+  "start": 0.0,
+  "end": 22.561
+ },
+ {
+  "label": "Verse 1",
+  "start": 22.561,
+  "end": 41.762
+ },
+ {
+  "label": "Pre-chorus 1",
+  "start": 41.762,
+  "end": 64.923
+ },
+ {
+  "label": "Chorus 1",
+  "start": 64.923,
+  "end": 111.244
+ },
+ {
+  "label": "Instrumental",
+  "start": 111.244,
+  "end": 126.245
+ },
+ {
+  "label": "Verse 2",
+  "start": 126.245,
+  "end": 145.566
+ },
+ {
+  "label": "Pre-chorus 2",
+  "start": 145.566,
+  "end": 179.407
+ },
+ {
+  "label": "Chorus 2",
+  "start": 179.407,
+  "end": 201.284
+ },
+ {
+  "label": "Bridge",
+  "start": 201.284,
+  "end": 223.125
+ },
+ {
+  "label": "Instrumental",
+  "start": 223.125,
+  "end": 239.446
+ },
+ {
+  "label": "Chorus 3",
+  "start": 239.446,
+  "end": 317.569
+ }
+]

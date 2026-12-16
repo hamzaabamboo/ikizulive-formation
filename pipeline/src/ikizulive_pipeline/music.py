@@ -10,6 +10,8 @@ import librosa
 import numpy as np
 from scipy.cluster.hierarchy import fcluster, linkage
 
+from .paths import SECTIONS_DIR
+
 SR = 22050
 HOP = 512
 BEATS_PER_BAR = 4
@@ -76,6 +78,11 @@ def tempo_report(beats: np.ndarray, downbeats: np.ndarray, peak_downbeats: np.nd
     }
 
 
+def _named_sections(video_id: str) -> list[dict] | None:
+    path = SECTIONS_DIR / f"{video_id}.json"
+    return json.loads(path.read_text()) if path.exists() else None
+
+
 def analyze_music(wav_path: Path, out_path: Path) -> dict:
     y, _ = librosa.load(str(wav_path), sr=SR, mono=True)
     duration = len(y) / SR
@@ -92,7 +99,7 @@ def analyze_music(wav_path: Path, out_path: Path) -> dict:
         "beats": [float(b) for b in beats],
         "downbeats": [float(d) for d in downbeats],
         "beat_positions": positions,
-        "segments": _segments(y, beat_frames, duration),
+        "segments": _named_sections(wav_path.stem) or _segments(y, beat_frames, duration),
     }
     out_path.write_text(json.dumps(payload, indent=2))
     return {"method": payload["method"], "bpm": round(tempo["bpm"], 2), "bpm_peak_picker": round(tempo["bpm_peak_picker"], 2),

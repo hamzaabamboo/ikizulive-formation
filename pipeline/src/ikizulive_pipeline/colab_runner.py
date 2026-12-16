@@ -46,14 +46,20 @@ def balance_cu() -> float:
 
 
 class ColabSession:
-    def __init__(self, name: str, gpu: str = "T4"):
+    def __init__(self, name: str, gpu: str = "T4", reuse: bool = False):
         self.name = name
         self.gpu = gpu
+        self.reuse = reuse
         self.started_at = 0.0
         self.start_balance = 0.0
         self.report: dict = {}
 
     def __enter__(self) -> ColabSession:
+        if self.reuse:
+            if self.name not in colab("sessions").stdout:
+                raise RuntimeError(f"Colab session {self.name} to reuse is not running")
+            self.report = {"session": self.name, "reused": True}
+            return self
         self.start_balance = balance_cu()
         if self.start_balance < MIN_BALANCE_CU:
             raise RuntimeError(f"Colab balance {self.start_balance} CU is under {MIN_BALANCE_CU}; ask the user first")
@@ -63,6 +69,8 @@ class ColabSession:
         return self
 
     def __exit__(self, *exc: object) -> None:
+        if self.reuse:
+            return
         try:
             colab("stop", "-s", self.name, check=False)
             sessions = colab("sessions", check=False).stdout
@@ -110,7 +118,8 @@ class ColabSession:
         return out.stdout
 
     def run_detached(self, script: str, workdir: str, label: str, max_minutes: float) -> None:
-        log, done, fail = f"{workdir}/job.log", f"{workdir}/job.done", f"{workdir}/job.fail"
+        tag = f"{label}-{os.getpid()}-{int(time.time())}"
+        log, done, fail = f"{workdir}/{tag}.log", f"{workdir}/{tag}.done", f"{workdir}/{tag}.fail"
         wrapped = f"cd {workdir} && rm -f {done} {fail} && ({script}) > {log} 2>&1 && touch {done} || touch {fail}"
         self.sh(f"nohup sh -c {shlex.quote(wrapped)} > /dev/null 2>&1 &", timeout=60)
         deadline = time.time() + max_minutes * 60
