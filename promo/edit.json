@@ -1,0 +1,186 @@
+{
+ "song": "14ygHrtj0HI",
+ "fps": 30,
+ "song_t0": 171.26,
+ "duration_frames": 900,
+ "note": "Focus member: ポルカ (selected at the 179.64 chorus drop; she is occluded 172.5-177.0 s, so the pre-chorus shows all 10 unfocused). Window 171.26-201.26 s: last 8.1 s of Pre-chorus 2 into Chorus 2 (179.41-201.28 s, SongFormer). All 10 members are tracked in every frame of the window (data); wide shots show all 10, Member Cam shots show the members around ポルカ. Cuts on downbeats 174.08, 179.64 (chorus drop), 185.00, 187.72, 190.44, 195.90, 198.64. Start from a fresh page load with no member focused. Crops are device pixels at deviceScaleFactor 2 and cover whole components only.",
+ "segments": [
+  {
+   "id": "01_wide",
+   "start_frame": 0,
+   "end_frame": 85,
+   "actions": [
+    [
+     "find",
+     "role",
+     "tab",
+     "click",
+     "--name",
+     "Formation"
+    ]
+   ]
+  },
+  {
+   "id": "02_overlay",
+   "start_frame": 85,
+   "end_frame": 251,
+   "actions": [],
+   "crop": [
+    32,
+    162,
+    2784,
+    1566
+   ]
+  },
+  {
+   "id": "03_member_cam_polka",
+   "start_frame": 251,
+   "end_frame": 412,
+   "actions": [
+    [
+     "find",
+     "role",
+     "button",
+     "click",
+     "--name",
+     "ポルカ"
+    ],
+    [
+     "find",
+     "role",
+     "tab",
+     "click",
+     "--name",
+     "Member Cam"
+    ]
+   ],
+   "crop": [
+    32,
+    162,
+    2784,
+    1566
+   ]
+  },
+  {
+   "id": "04_3d_focus",
+   "start_frame": 412,
+   "end_frame": 494,
+   "actions": [
+    [
+     "find",
+     "role",
+     "tab",
+     "click",
+     "--name",
+     "3D"
+    ],
+    [
+     "find",
+     "role",
+     "button",
+     "click",
+     "--name",
+     "Focus"
+    ]
+   ]
+  },
+  {
+   "id": "05_timeline",
+   "start_frame": 494,
+   "end_frame": 575,
+   "actions": [
+    [
+     "find",
+     "role",
+     "tab",
+     "click",
+     "--name",
+     "Formation"
+    ]
+   ],
+   "crop": [
+    0,
+    558,
+    2848,
+    1602
+   ]
+  },
+  {
+   "id": "06_member_cam_app",
+   "start_frame": 575,
+   "end_frame": 739,
+   "actions": [
+    [
+     "find",
+     "role",
+     "tab",
+     "click",
+     "--name",
+     "Member Cam"
+    ]
+   ]
+  },
+  {
+   "id": "07_3d_orbit",
+   "start_frame": 739,
+   "end_frame": 821,
+   "actions": [
+    [
+     "find",
+     "role",
+     "tab",
+     "click",
+     "--name",
+     "3D"
+    ],
+    [
+     "find",
+     "role",
+     "button",
+     "click",
+     "--name",
+     "Focus"
+    ],
+    [
+     "find",
+     "role",
+     "button",
+     "click",
+     "--name",
+     "Orbit left"
+    ],
+    [
+     "find",
+     "role",
+     "button",
+     "click",
+     "--name",
+     "Orbit left"
+    ],
+    [
+     "find",
+     "role",
+     "button",
+     "click",
+     "--name",
+     "Orbit left"
+    ]
+   ]
+  },
+  {
+   "id": "08_wide",
+   "start_frame": 821,
+   "end_frame": 900,
+   "actions": [
+    [
+     "find",
+     "role",
+     "tab",
+     "click",
+     "--name",
+     "Formation"
+    ]
+   ]
+  }
+ ]
+}
