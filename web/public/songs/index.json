@@ -1,21 +1,5 @@
 [
   {
-    "id": "NipPR9qulwg",
-    "youtubeId": "NipPR9qulwg",
-    "title": "「REGAIN AGAIN LLLLOVE」定点カメラVer.",
-    "artist": "いきづらい部！",
-    "durationSec": 306.2,
-    "file": "songs/NipPR9qulwg.json"
-  },
-  {
-    "id": "vbSMcUVF6BI",
-    "youtubeId": "vbSMcUVF6BI",
-    "title": "「ヒミツミチ」定点カメラVer.",
-    "artist": "いきづらい部！",
-    "durationSec": 228.6,
-    "file": "songs/vbSMcUVF6BI.json"
-  },
-  {
     "id": "14ygHrtj0HI",
     "youtubeId": "14ygHrtj0HI",
     "title": "「What is my LIFE?」定点カメラVer.",
@@ -32,12 +16,28 @@
     "file": "songs/FhHSI-MHatU.json"
   },
   {
+    "id": "NipPR9qulwg",
+    "youtubeId": "NipPR9qulwg",
+    "title": "「REGAIN AGAIN LLLLOVE」定点カメラVer.",
+    "artist": "いきづらい部！",
+    "durationSec": 306.2,
+    "file": "songs/NipPR9qulwg.json"
+  },
+  {
     "id": "PV9lbj7hH5k",
     "youtubeId": "PV9lbj7hH5k",
     "title": "「Dou-Da? DOING!」定点カメラVer.",
     "artist": "いきづらい部！",
     "durationSec": 235.8,
     "file": "songs/PV9lbj7hH5k.json"
+  },
+  {
+    "id": "vbSMcUVF6BI",
+    "youtubeId": "vbSMcUVF6BI",
+    "title": "「ヒミツミチ」定点カメラVer.",
+    "artist": "いきづらい部！",
+    "durationSec": 228.6,
+    "file": "songs/vbSMcUVF6BI.json"
   },
   {
     "id": "yJIvL8rxA_I",
