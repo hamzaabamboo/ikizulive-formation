@@ -200,6 +200,17 @@ export function TransportBar({
           Loop section
         </button>
 
+        <button
+          type="button"
+          onClick={onToggleMirror}
+          aria-pressed={mirror}
+          title="Flip the video, formation and 3D view left to right"
+          className="btn btn-secondary"
+        >
+          <FlipHorizontal2 className="h-4 w-4" aria-hidden="true" />
+          Mirror
+        </button>
+
         <div className={`${moreOpen ? "flex" : "hidden"} flex-wrap items-center gap-1 sm:ml-auto sm:flex`}>
           <button
             type="button"
@@ -209,16 +220,6 @@ export function TransportBar({
             className="btn btn-quiet"
           >
             Metronome
-          </button>
-
-          <button
-            type="button"
-            onClick={onToggleMirror}
-            aria-pressed={mirror}
-            className="btn btn-quiet"
-          >
-            <FlipHorizontal2 className="h-4 w-4" aria-hidden="true" />
-            Mirror
           </button>
 
           <div className="flex items-center">
