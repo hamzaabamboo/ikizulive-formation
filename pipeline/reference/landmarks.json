@@ -1,0 +1,32 @@
+{
+  "14ygHrtj0HI": {
+    "frame": 5655,
+    "support": {"midori":[316,752],"yukuri":[579,789],"akira":[936,721],"shion":[1002,770],"aurora":[1360,762],"miracle":[1584,706]},
+    "arms": [["midori","right",144,138,187,229],["miracle","right",1426,151,1378,156]]
+  },
+  "FhHSI-MHatU": {
+    "frame": 3947,
+    "support": {"shion":[347,945],"polka":[530,943],"noriko":[630,945],"midori":[932,936],"mai":[1098,825],"hanabi":[1230,830],"aurora":[1334,824],"akira":[1445,828]},
+    "arms": [["shion","left",183,310,63,297],["polka","left",387,322,246,302],["noriko","left",605,322,521,312],["midori","left",779,299,683,305],["mai","left",966,283,1031,286],["hanabi","left",1107,280,1168,251],["akira","left",1320,269,1393,276]]
+  },
+  "NipPR9qulwg": {
+    "frame": 5699,
+    "support": {"shion":[410,624],"miracle":[490,644],"yukuri":[577,661],"hanabi":[650,702],"aurora":[948,741],"midori":[1190,683],"mai":[1357,677],"noriko":[1439,659],"akira":[1485,652]},
+    "arms": [["hanabi","left",544,105,609,168],["hanabi","right",467,108,401,173],["aurora","right",761,73,749,205],["aurora","left",844,74,852,202],["midori","left",1081,95,1102,193]]
+  },
+  "PV9lbj7hH5k": {
+    "frame": 4360,
+    "support": {"akira":[560,694],"midori":[614,712],"polka":[713,739],"shion":[871,681],"aurora":[1011,753],"mai":[1119,722],"yukuri":[1226,708],"noriko":[1280,685],"hanabi":[1350,673]},
+    "arms": [["akira","right",394,136,339,83],["midori","right",451,146,415,76],["midori","left",509,139,548,78],["polka","right",578,133,522,62],["polka","left",640,132,687,66],["aurora","right",849,126,783,42],["aurora","left",912,125,974,45],["yukuri","left",1112,138,1127,62],["hanabi","left",1232,167,1278,127]]
+  },
+  "vbSMcUVF6BI": {
+    "frame": 4351,
+    "support": {"mai":[404,697],"aurora":[547,672],"miracle":[609,711],"polka":[891,719],"shion":[1045,710],"noriko":[1344,710],"midori":[1407,673],"hanabi":[1564,705]},
+    "arms": [["mai","right",242,123,163,104],["miracle","right",438,115,360,96],["polka","right",719,122,633,92],["shion","right",879,105,806,78],["noriko","right",1184,124,1127,88],["hanabi","right",1396,129,1307,101]]
+  },
+  "yJIvL8rxA_I": {
+    "frame": 5054,
+    "support": {"yukuri":[1003,827]},
+    "arms": [["akira","right",1148,387,1225,412],["akira","left",1042,381,971,438],["midori","right",626,403,684,494],["hanabi","right",1190,315,1128,240],["polka","left",997,281,1021,240],["polka","right",955,280,926,236]]
+  }
+}

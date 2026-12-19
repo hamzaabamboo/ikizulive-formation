@@ -213,9 +213,20 @@ export function updateDancerRig(rig: DancerRig, input: DancerRigUpdate): void {
   const isAirborne = dancer.is_airborne ?? jumpZ > 0.04;
 
   rig.root.position.set(stageX, 0, stageDepthZ);
-  rig.mannequin.figureGroup.position.set(0, jumpZ, 0);
-
   const skeleton = buildPresentedSkeleton3D(doc, dancer, poseTime, mirror);
+  const left = skeleton.joints[H36M.L_ANKLE];
+  const right = skeleton.joints[H36M.R_ANKLE];
+  const planted = left[1] < right[1] ? left : right;
+  const lift = Math.abs(left[1] - right[1]);
+  const weight = Math.min(1, Math.max(0, (lift - 0.032) / 0.04));
+  const support = (axis: 0 | 2) =>
+    (1 - weight) * (left[axis] + right[axis]) * 0.5 + weight * planted[axis] * 0.65;
+  const anchored = skeleton.fromPose3D && dancer.anchor === "ankles";
+  rig.mannequin.figureGroup.position.set(
+    anchored ? -support(0) : 0,
+    jumpZ,
+    anchored ? -support(2) : 0,
+  );
   updateMannequinRig(
     rig.mannequin,
     skeleton,

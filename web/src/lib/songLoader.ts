@@ -21,6 +21,7 @@ export interface CompactTrack {
   member: string | null;
   data: string;
   absent?: number[];
+  confirmed?: number[];
 }
 
 export interface CompactSong {
@@ -188,6 +189,12 @@ function decodeTrack(track: CompactTrack, frameCount: number): (DancerObservatio
 
 export function expandCompactSong(song: CompactSong): FormationDocument {
   const columns = song.tracks.map((track) => decodeTrack(track, song.frame_count));
+  song.tracks.forEach((track, index) => {
+    for (const frame of track.confirmed ?? []) {
+      const dancer = columns[index][frame];
+      if (dancer && !dancer.occluded && dancer.visible !== false) dancer.confirmed = true;
+    }
+  });
   const fps = song.video.fps || 30;
   const frames: FrameData[] = [];
   for (let i = 0; i < song.frame_count; i++) {

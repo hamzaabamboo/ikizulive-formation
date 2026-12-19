@@ -38,6 +38,7 @@ export function usePlayback(audio: AudioGrid, docDuration: number, locked = fals
   const [mediaDuration, setMediaDuration] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
+  const [presentedTime, setPresentedTime] = useState<number | null>(null);
   const [playbackRate, setPlaybackRate] = useState(1);
   const [volume, setVolume] = useState(readInitialVolume);
   const [muted, setMuted] = useState(readInitialMuted);
@@ -69,6 +70,7 @@ export function usePlayback(audio: AudioGrid, docDuration: number, locked = fals
 
   const bindClock = useCallback((next: VideoClock | null) => {
     clockRef.current = next;
+    setPresentedTime(null);
     setClock(next);
   }, []);
 
@@ -100,6 +102,7 @@ export function usePlayback(audio: AudioGrid, docDuration: number, locked = fals
     const tick = () => {
       const activeLoop = isPlaying ? loopRangeRef.current : null;
       const t = clock.now();
+      if (clock.frameTime) setPresentedTime(clock.frameTime());
       if (activeLoop && t >= activeLoop.end) {
         clock.seek(activeLoop.start);
         setCurrentTime(activeLoop.start);
@@ -283,7 +286,7 @@ export function usePlayback(audio: AudioGrid, docDuration: number, locked = fals
     setIsPlaying(playing);
   }, []);
 
-  const getTime = useCallback(() => clockRef.current?.now() ?? 0, []);
+  const getTime = useCallback(() => clockRef.current?.frameTime?.() ?? clockRef.current?.now() ?? 0, []);
 
   return {
     clock,
@@ -295,6 +298,7 @@ export function usePlayback(audio: AudioGrid, docDuration: number, locked = fals
     isPlaying,
     stalled,
     currentTime,
+    poseTime: presentedTime ?? currentTime,
     playbackRate,
     volume,
     muted,

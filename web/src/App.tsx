@@ -56,7 +56,7 @@ export function App() {
   }, [doc.frames, doc.video.duration_sec]);
 
   const playback = usePlayback(doc.audio, docDuration, source.loading);
-  const { currentTime, resetSource, clearLoop, clockRef } = playback;
+  const { currentTime, poseTime, resetSource, clearLoop, clockRef } = playback;
 
   replacedRef.current = (kind) => {
     clearLoop();
@@ -82,8 +82,8 @@ export function App() {
   );
   const stageBounds = useMemo(() => computeStageYBounds(doc), [doc]);
   const trackIds = useMemo(() => collectTrackIds(doc), [doc]);
-  const dancers = useMemo(() => interpolateDancersAtTime(doc, currentTime), [doc, currentTime]);
-  const trailsByTrack = useMemo(() => collectTrailsByTrack(doc, currentTime, 1.5), [doc, currentTime]);
+  const dancers = useMemo(() => interpolateDancersAtTime(doc, poseTime), [doc, poseTime]);
+  const trailsByTrack = useMemo(() => collectTrailsByTrack(doc, poseTime, 1.5), [doc, poseTime]);
 
   const headerSong = source.loading ? (source.pendingSong ?? source.song) : source.song;
   const { title, subtitle } = describeTitle(
@@ -235,7 +235,7 @@ export function App() {
                 doc={doc}
                 stageBounds={stageBounds}
                 dancers={dancers}
-                timeSec={currentTime}
+                timeSec={poseTime}
                 trailsByTrack={trailsByTrack}
                 memberById={memberById}
                 focusMemberId={focusMemberId}

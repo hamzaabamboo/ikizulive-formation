@@ -96,6 +96,7 @@ export interface DancerObservation {
   occluded?: boolean;
   visible?: boolean;
   partial?: boolean;
+  confirmed?: boolean;
   anchor?: AnchorKind;
   raw_x: number;
   raw_y: number;

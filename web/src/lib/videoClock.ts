@@ -9,6 +9,7 @@ export interface VideoClock {
   kind: "youtube" | "file";
   videoElement?: HTMLVideoElement;
   now: () => number;
+  frameTime?: () => number;
   duration: () => number;
   play: () => void;
   pause: () => void;
@@ -180,6 +181,11 @@ export async function createYouTubeClock({
           handlers.onPlayingChange(data === YT_STATE_PLAYING || data === YT_STATE_BUFFERING);
         },
         onError: ({ data }) => {
+          advancing = false;
+          wantPaused = true;
+          seekTarget = null;
+          superseded = [];
+          handlers.onPlayingChange(false);
           const message = YT_ERROR_MESSAGES[data] ?? `${PLAYER_ERROR_PREFIX} ${data}.`;
           handlers.onError(message);
           reject(new Error(message));
@@ -269,6 +275,15 @@ export function createFileClock(
   video: HTMLVideoElement,
   handlers: VideoClockHandlers,
 ): VideoClock {
+  let presented: number | null = null;
+  let callbackId: number | undefined;
+  const onFrame: VideoFrameRequestCallback = (_, metadata) => {
+    presented = metadata.mediaTime;
+    callbackId = video.requestVideoFrameCallback(onFrame);
+  };
+  if (typeof video.requestVideoFrameCallback === "function") {
+    callbackId = video.requestVideoFrameCallback(onFrame);
+  }
   const onPlay = () => handlers.onPlayingChange(true);
   const onPause = () => handlers.onPlayingChange(false);
   const onEnded = () => handlers.onEnded();
@@ -286,6 +301,7 @@ export function createFileClock(
     kind: "file",
     videoElement: video,
     now: () => video.currentTime,
+    frameTime: () => presented ?? video.currentTime,
     duration: () => (Number.isFinite(video.duration) ? video.duration : 0),
     play: () => void video.play(),
     pause: () => video.pause(),
@@ -303,6 +319,7 @@ export function createFileClock(
       video.muted = muted;
     },
     destroy: () => {
+      if (callbackId !== undefined) video.cancelVideoFrameCallback(callbackId);
       video.removeEventListener("play", onPlay);
       video.removeEventListener("pause", onPause);
       video.removeEventListener("ended", onEnded);

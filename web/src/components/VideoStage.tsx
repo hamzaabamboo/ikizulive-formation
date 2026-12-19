@@ -118,15 +118,13 @@ export function VideoStage({
 
   const geometryAt = (rect: { width: number; height: number }): OverlayGeometry => {
     const video = videoRef.current;
-    const mediaW = video && video.videoWidth > 0 ? video.videoWidth : doc.video.width || 1280;
-    const mediaH = video && video.videoHeight > 0 ? video.videoHeight : doc.video.height || 720;
-    const fit = computeContainRect(rect.width, rect.height, mediaW, mediaH);
+    const mediaW = doc.video.width || video?.videoWidth || 1280;
+    const mediaH = doc.video.height || video?.videoHeight || 720;
+    const fit = computeContainRect(rect.width, rect.height, video?.videoWidth || mediaW, video?.videoHeight || mediaH);
     if (!followPath) return { fit, mediaW, mediaH, mirror };
-    const docW = doc.video.width || mediaW;
-    const docH = doc.video.height || mediaH;
     const fps = doc.video.fps || 30;
     const frame = (getTimeRef.current() - (doc.frames[0]?.t ?? 0)) * fps;
-    const zoom = followTransform(viewRect(followPath, frame, docW, docH), docW, docH, fit, mirror);
+    const zoom = followTransform(viewRect(followPath, frame, mediaW, mediaH), mediaW, mediaH, fit, mirror);
     const zoomEl = zoomRef.current;
     if (zoomEl) zoomEl.style.transform = `translate(${zoom.tx}px, ${zoom.ty}px) scale(${zoom.k})`;
     return { fit: zoom.fit, mediaW, mediaH, mirror };

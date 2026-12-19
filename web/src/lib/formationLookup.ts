@@ -111,7 +111,12 @@ export function debounceOcclusion(
   const frames = doc.frames.map((f) => ({ ...f, dancers: f.dancers.slice() }));
   for (const list of slots.values()) {
     const source = list.map(({ frame, dancer }) => doc.frames[frame].dancers[dancer]);
-    const occluded = absorbShortRuns(source.map((d) => Boolean(d.occluded)), minFrames);
+    const observed = absorbShortRuns(source.map((d) => !d.occluded), minFrames, true);
+    source.forEach((d, i) => {
+      if (!d.confirmed || d.occluded || observed[i]) return;
+      for (let j = i; j >= 0 && !source[j].occluded; j--) observed[j] = true;
+      for (let j = i + 1; j < source.length && !source[j].occluded; j++) observed[j] = true;
+    });
     const airborne = absorbShortRuns(
       absorbShortRuns(source.map((d) => (d.z ?? 0) > AIRBORNE_Z), minAirborneFrames, true),
       minAirborneFrames,
@@ -121,10 +126,10 @@ export function debounceOcclusion(
       const z = d.z ?? 0;
       const grounded = !airborne[i] && z > AIRBORNE_Z;
       const lifted = airborne[i] && z <= AIRBORNE_Z;
-      if (Boolean(d.occluded) !== occluded[i] || grounded || lifted) {
+      if (Boolean(d.occluded) === observed[i] || grounded || lifted) {
         frames[frame].dancers[dancer] = {
           ...d,
-          occluded: occluded[i],
+          occluded: !observed[i],
           ...(grounded ? { z: 0, is_airborne: false } : {}),
           ...(lifted ? { z: AIRBORNE_Z + 0.01, is_airborne: true } : {}),
         };

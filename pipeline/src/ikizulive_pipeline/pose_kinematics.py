@@ -130,18 +130,23 @@ def clamp_hinges(directions: np.ndarray, forward: np.ndarray) -> np.ndarray:
                 plane_forward = forward - np.sum(forward * t, axis=-1, keepdims=True) * t
                 plane_forward = unit(plane_forward)
                 ahead = np.sum(s * plane_forward, axis=-1, keepdims=True)
-                excess = np.maximum(ahead - MAX_HYPEREXTENSION_SIN, 0.0)
-                s = unit(s - excess * plane_forward)
+                tangent = s - ahead * plane_forward
+                tangent = np.where(np.linalg.norm(tangent, axis=-1, keepdims=True) < 1e-6, t, unit(tangent))
+                limited = tangent * math.sqrt(1 - MAX_HYPEREXTENSION_SIN**2) + MAX_HYPEREXTENSION_SIN * plane_forward
+                s = np.where(ahead > MAX_HYPEREXTENSION_SIN, limited, s)
             cos_angle = np.sum(s * t, axis=-1, keepdims=True)
             too_bent = cos_angle < cos_max
             perp = unit(s - cos_angle * t)
+            if forward_only:
+                bends_forward = np.sum(perp * plane_forward, axis=-1, keepdims=True) > MAX_HYPEREXTENSION_SIN
+                perp = np.where(bends_forward, -plane_forward, perp)
             limited = cos_max * t + sin_max * perp
             out[:, lower] = np.where(too_bent, limited, s)
     return out
 
 
-def stabilize_pose_sequence(poses: np.ndarray) -> tuple[np.ndarray, dict]:
-    poses, lr_swaps = correct_lr_swaps(poses)
+def stabilize_pose_sequence(poses: np.ndarray, *, correct_sides: bool = True) -> tuple[np.ndarray, dict]:
+    poses, lr_swaps = correct_lr_swaps(poses) if correct_sides else (poses.copy(), 0)
     observed = ~np.isnan(poses[:, 0, 0])
     if observed.sum() < 3:
         return poses, {"lr_swaps_fixed": lr_swaps, "bone_lengths": None}
