@@ -38,23 +38,28 @@ def iou(a: list[float], b: list[float]) -> float:
     return inter / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter)
 
 
-def audit_song(path: Path) -> tuple[Counter, list[dict], list[dict]]:
+def audit_song(paths: list[Path]) -> tuple[Counter, list[dict], list[dict]]:
     stats = Counter()
     flags = []
     reads = []
-    for line in path.open():
-        row = json.loads(line)
+    rows = [json.loads(line) for path in paths for line in path.open()]
+    for row in rows:
+        labelled = [b for b in row["o"] if not b["m"].startswith("?")]
         for box in row["o"]:
-            stats["boxes"] += 1
+            unlabelled = box["m"].startswith("?")
+            stats["unlabelled_boxes" if unlabelled else "boxes"] += 1
             name = read_name(box["x"])
             if name is None:
                 continue
-            stats["read"] += 1
             reads.append({"f": row["f"], "label": box["m"], "read": name, "r": box["r"]})
+            if unlabelled:
+                stats["unlabelled_read"] += 1
+                continue
+            stats["read"] += 1
             if name == box["m"]:
                 stats["agree"] += 1
                 continue
-            owner = next((o for o in row["o"] if o["m"] == name), None)
+            owner = next((o for o in labelled if o["m"] == name), None)
             if owner is not None and iou(owner["r"], box["r"]) > 0.15:
                 stats["neighbour"] += 1
                 continue
@@ -85,9 +90,11 @@ def group_runs(flags: list[dict]) -> list[dict]:
 def main() -> None:
     root = Path(sys.argv[1])
     report = {}
+    by_song = defaultdict(list)
     for path in sorted(root.glob("ocr-*.jsonl")):
-        song = path.stem.removeprefix("ocr-")
-        stats, flags, reads = audit_song(path)
+        by_song[path.name.removeprefix("ocr-").split(".")[0]].append(path)
+    for song, paths in by_song.items():
+        stats, flags, reads = audit_song(paths)
         (root / f"reads-{song}.json").write_text(json.dumps(reads))
         report[song] = {"stats": dict(stats), "runs": group_runs(flags)}
         runs = report[song]["runs"]
