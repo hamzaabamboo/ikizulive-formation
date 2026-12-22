@@ -55,7 +55,12 @@ export function App() {
     return Math.max(doc.video.duration_sec || 0, lastFrameT);
   }, [doc.frames, doc.video.duration_sec]);
 
-  const playback = usePlayback(doc.audio, docDuration, source.loading);
+  const playback = usePlayback({
+    audio: doc.audio,
+    docDuration,
+    trim: doc.video.trim,
+    locked: source.loading,
+  });
   const { currentTime, poseTime, resetSource, clearLoop, clockRef } = playback;
 
   replacedRef.current = (kind) => {
@@ -192,6 +197,7 @@ export function App() {
             isPlaying={playback.isPlaying}
             currentTime={currentTime}
             duration={playback.duration}
+            range={playback.range}
             playbackRate={playback.playbackRate}
             volume={playback.volume}
             muted={playback.muted}

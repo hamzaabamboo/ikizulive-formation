@@ -1,108 +1,147 @@
 import type { AudioGrid } from "@shared/schema/formation.ts";
-import { getMusicGridState } from "./musicGrid";
+import { getEightCountBars } from "./musicGrid";
+
+export interface Click {
+  time: number;
+  accent: boolean;
+}
+
+export interface MediaPosition {
+  time: number;
+  rate: number;
+  running: boolean;
+  limit: number;
+}
+
+const TICK_MS = 25;
+const LOOKAHEAD_SEC = 0.12;
+const HIDDEN_LOOKAHEAD_SEC = 1.3;
+const LATE_SEC = 0.05;
+const JUMP_SEC = 0.06;
+const MATCH_SEC = 0.03;
+
+export function buildClicks(audio: AudioGrid, duration: number): Click[] {
+  const beats = audio.beats ?? [];
+  if (beats.length === 0) return [];
+  const starts = getEightCountBars(audio, duration).map((b) => b.start);
+  let s = 0;
+  return beats.map((time) => {
+    while (s < starts.length && starts[s] < time - MATCH_SEC) s++;
+    return { time, accent: s < starts.length && Math.abs(starts[s] - time) <= MATCH_SEC };
+  });
+}
+
+export function firstClickFrom(clicks: Click[], time: number): number {
+  let lo = 0;
+  let hi = clicks.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (clicks[mid].time < time) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+function createContext(): AudioContext | null {
+  if (typeof window === "undefined") return null;
+  const Ctor =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctor) return null;
+  try {
+    return new Ctor({ latencyHint: "interactive" });
+  } catch {
+    return null;
+  }
+}
+
+function heardTime(ctx: AudioContext): number {
+  const stamp = ctx.getOutputTimestamp?.();
+  if (stamp?.contextTime && stamp.performanceTime) {
+    return stamp.contextTime + (performance.now() - stamp.performanceTime) / 1000;
+  }
+  return ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0);
+}
 
 export class MetronomeEngine {
   private ctx: AudioContext | null = null;
-  private lastBeatTime = -Infinity;
+  private timer: ReturnType<typeof setInterval> | undefined;
+  private pending = new Set<OscillatorNode>();
+  private next = 0;
+  private anchor: { heard: number; time: number; rate: number } | null = null;
 
-  private ensureContext(): AudioContext | null {
-    if (typeof window === "undefined") return null;
-    if (!this.ctx) {
-      const AudioCtx =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext?: typeof AudioContext })
-          .webkitAudioContext;
-      if (!AudioCtx) return null;
-      try {
-        this.ctx = new AudioCtx();
-      } catch {
-        return null;
-      }
-    }
-    if (this.ctx.state === "suspended") {
-      void this.ctx.resume().catch(() => {});
-    }
+  constructor(private readonly open: () => AudioContext | null = createContext) {}
+
+  public prime(): AudioContext | null {
+    this.ctx ??= this.open();
+    if (this.ctx?.state === "suspended") void this.ctx.resume().catch(() => {});
     return this.ctx;
   }
 
-  public prime(): void {
-    this.ensureContext();
+  public start(clicks: Click[], volume: number, position: () => MediaPosition): void {
+    this.stop();
+    const run = () => this.tick(clicks, volume, position());
+    run();
+    this.timer = setInterval(run, TICK_MS);
   }
 
-  public reset(): void {
-    this.lastBeatTime = -Infinity;
+  public stop(): void {
+    clearInterval(this.timer);
+    this.timer = undefined;
+    this.silence();
   }
 
-  public triggerClick(isDownbeat: boolean, volume: number): void {
-    const ctx = this.ensureContext();
-    if (!ctx) return;
-
-    const now = ctx.currentTime;
-    const durationSec = isDownbeat ? 0.025 : 0.02;
-    const freq = isDownbeat ? 1100 : 760;
-    const peakGain = Math.max(
-      0.01,
-      Math.min(0.42, volume * (isDownbeat ? 0.42 : 0.24)),
-    );
-
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = "triangle";
-    osc.frequency.setValueAtTime(freq, now);
-
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(peakGain, now + 0.002);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
-
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + durationSec + 0.004);
-  }
-
-  public checkAndTrigger(
-    prevTime: number,
-    nextTime: number,
-    audio: AudioGrid,
-    duration: number,
-    enabled: boolean,
-    muted: boolean,
-    volume: number,
-  ): void {
-    if (!enabled || muted || volume <= 0.001) return;
-    const delta = nextTime - prevTime;
-    if (delta <= 0 || delta > 0.25) return;
-
-    const beats = audio.beats;
-    if (!beats || beats.length === 0) return;
-
-    let lo = 0;
-    let hi = beats.length - 1;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (beats[mid] <= prevTime) {
-        lo = mid + 1;
-      } else {
-        hi = mid;
-      }
+  public tick(clicks: Click[], volume: number, media: MediaPosition): void {
+    const ctx = this.prime();
+    if (!ctx || ctx.state !== "running" || !media.running) {
+      this.silence();
+      return;
     }
+    const heard = heardTime(ctx);
+    const expected = this.anchor && this.anchor.time + (heard - this.anchor.heard) * this.anchor.rate;
+    if (expected === null || this.anchor?.rate !== media.rate || Math.abs(expected - media.time) > JUMP_SEC) {
+      this.silence();
+      this.next = firstClickFrom(clicks, media.time - LATE_SEC);
+    }
+    this.anchor = { heard, time: media.time, rate: media.rate };
 
-    for (let i = lo; i < beats.length; i++) {
-      const beatT = beats[i];
-      if (beatT > nextTime) break;
-      if (beatT <= prevTime) continue;
-      if (Math.abs(beatT - this.lastBeatTime) < 0.02) continue;
-
-      this.lastBeatTime = beatT;
-      const state = getMusicGridState(audio, beatT + 0.005, duration);
-      this.triggerClick(state.isDownbeat, volume);
+    const ahead = typeof document !== "undefined" && document.hidden ? HIDDEN_LOOKAHEAD_SEC : LOOKAHEAD_SEC;
+    const horizon = Math.min(media.time + (ahead + ctx.currentTime - heard) * media.rate, media.limit - LATE_SEC);
+    for (; this.next < clicks.length && clicks[this.next].time < horizon; this.next++) {
+      const click = clicks[this.next];
+      const when = heard + (click.time - media.time) / media.rate;
+      if (when > ctx.currentTime - LATE_SEC) this.sound(ctx, when, click.accent, volume);
     }
   }
 
   public dispose(): void {
-    if (this.ctx) {
-      void this.ctx.close().catch(() => {});
-      this.ctx = null;
-    }
+    this.stop();
+    void this.ctx?.close().catch(() => {});
+    this.ctx = null;
+  }
+
+  private silence(): void {
+    for (const osc of this.pending) osc.stop(0);
+    this.pending.clear();
+    this.anchor = null;
+  }
+
+  private sound(ctx: AudioContext, when: number, accent: boolean, volume: number): void {
+    const at = Math.max(ctx.currentTime, when);
+    const length = accent ? 0.025 : 0.02;
+    const peak = Math.max(0.01, Math.min(0.42, volume * (accent ? 0.42 : 0.24)));
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(accent ? 1100 : 760, at);
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.linearRampToValueAtTime(peak, at + 0.002);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.onended = () => this.pending.delete(osc);
+    osc.start(at);
+    osc.stop(at + length + 0.004);
+    this.pending.add(osc);
   }
 }

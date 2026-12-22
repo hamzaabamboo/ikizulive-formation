@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AudioGrid, MusicSegment } from "@shared/schema/formation.ts";
 import type { LoopMode } from "../components/MusicTimeline";
-import { MetronomeEngine } from "../lib/metronome";
+import type { MediaPosition } from "../lib/metronome";
 import {
   getCurrentSegment,
   getEightCountRange,
   shiftEightCountRange,
   type LoopRange,
 } from "../lib/musicGrid";
+import { clampToRange, clipToRange, needsRestart, resolvePlayRange } from "../lib/playRange";
 import type { VideoClock, VideoClockHandlers } from "../lib/videoClock";
+import { useMetronome } from "./useMetronome";
 
 const VOLUME_STORAGE_KEY = "ikizulive:volume";
 const MUTED_STORAGE_KEY = "ikizulive:muted";
@@ -33,29 +35,39 @@ function readInitialMuted(): boolean {
   }
 }
 
-export function usePlayback(audio: AudioGrid, docDuration: number, locked = false) {
+interface PlaybackOptions {
+  audio: AudioGrid;
+  docDuration: number;
+  trim?: [number, number];
+  locked?: boolean;
+}
+
+export function usePlayback({ audio, docDuration, trim, locked = false }: PlaybackOptions) {
   const [clock, setClock] = useState<VideoClock | null>(null);
   const [mediaDuration, setMediaDuration] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [currentTime, setCurrentTime] = useState(0);
+  const [rawTime, setRawTime] = useState(0);
   const [presentedTime, setPresentedTime] = useState<number | null>(null);
   const [playbackRate, setPlaybackRate] = useState(1);
   const [volume, setVolume] = useState(readInitialVolume);
   const [muted, setMuted] = useState(readInitialMuted);
   const [loopMode, setLoopMode] = useState<LoopMode>("none");
   const [loopRange, setLoopRange] = useState<LoopRange | null>(null);
-  const [metronomeEnabled, setMetronomeEnabled] = useState(false);
   const [stalled, setStalled] = useState(false);
 
   const clockRef = useRef<VideoClock | null>(null);
   const loopRangeRef = useRef<LoopRange | null>(null);
   loopRangeRef.current = loopMode !== "none" ? loopRange : null;
-  const metronomeRef = useRef<MetronomeEngine | null>(null);
-  if (!metronomeRef.current) metronomeRef.current = new MetronomeEngine();
-  const prevPlayTimeRef = useRef(0);
-  const lastSeekStampRef = useRef(0);
+  const demoRef = useRef({ time: 0, wall: 0 });
 
   const duration = Math.max(docDuration, mediaDuration, 0.1);
+  const trimStart = trim?.[0];
+  const trimEnd = trim?.[1];
+  const range = useMemo(
+    () => resolvePlayRange(trimStart === undefined || trimEnd === undefined ? undefined : [trimStart, trimEnd], duration),
+    [duration, trimEnd, trimStart],
+  );
+  const currentTime = clampToRange(range, rawTime);
 
   const clockHandlers = useMemo<Omit<VideoClockHandlers, "onError">>(
     () => ({
@@ -72,11 +84,6 @@ export function usePlayback(audio: AudioGrid, docDuration: number, locked = fals
     clockRef.current = next;
     setPresentedTime(null);
     setClock(next);
-  }, []);
-
-  useEffect(() => {
-    const metronome = metronomeRef.current;
-    return () => metronome?.dispose();
   }, []);
 
   useEffect(() => {
@@ -105,16 +112,20 @@ export function usePlayback(audio: AudioGrid, docDuration: number, locked = fals
       if (clock.frameTime) setPresentedTime(clock.frameTime());
       if (activeLoop && t >= activeLoop.end) {
         clock.seek(activeLoop.start);
-        setCurrentTime(activeLoop.start);
+        setRawTime(activeLoop.start);
       } else {
-        setCurrentTime((prev) => (Math.abs(prev - t) > 1e-3 ? t : prev));
+        setRawTime((prev) => (Math.abs(prev - t) > 1e-3 ? t : prev));
+        if (isPlaying && t >= range.end) {
+          clock.pause();
+          setIsPlaying(false);
+        }
       }
       setStalled(clock.stalled());
       rafId = requestAnimationFrame(tick);
     };
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [clock, isPlaying]);
+  }, [clock, isPlaying, range]);
 
   useEffect(() => {
     if (clock || !isPlaying) return;
@@ -123,61 +134,50 @@ export function usePlayback(audio: AudioGrid, docDuration: number, locked = fals
     const tickDemo = (now: number) => {
       const dt = Math.min(0.1, (now - lastTs) / 1000);
       lastTs = now;
-      setCurrentTime((prev) => {
-        const next = prev + dt * playbackRate;
+      setRawTime((prev) => {
+        const next = clampToRange(range, prev) + dt * playbackRate;
         const activeLoop = loopRangeRef.current;
         if (activeLoop && next >= activeLoop.end) return activeLoop.start;
-        return next >= duration ? next % duration : next;
+        return next >= range.end ? range.start : next;
       });
       rafId = requestAnimationFrame(tickDemo);
     };
     rafId = requestAnimationFrame(tickDemo);
     return () => cancelAnimationFrame(rafId);
-  }, [clock, duration, isPlaying, playbackRate]);
+  }, [clock, isPlaying, playbackRate, range]);
 
-  useEffect(() => {
-    if (!isPlaying) {
-      prevPlayTimeRef.current = currentTime;
-      return;
-    }
-    if (performance.now() - lastSeekStampRef.current < 40) {
-      prevPlayTimeRef.current = currentTime - 1e-4;
-    }
-    let prev = prevPlayTimeRef.current;
-    if (currentTime < prev) {
-      prev = currentTime - 1e-4;
-      metronomeRef.current?.reset();
-    }
-    prevPlayTimeRef.current = currentTime;
-    metronomeRef.current?.checkAndTrigger(
-      prev,
-      currentTime,
-      audio,
-      duration,
-      metronomeEnabled,
-      muted,
-      volume,
-    );
-  }, [audio, currentTime, duration, isPlaying, metronomeEnabled, muted, volume]);
+  demoRef.current = { time: currentTime, wall: performance.now() };
+  const position = useCallback((): MediaPosition => {
+    const demo = demoRef.current;
+    return {
+      time: clock ? clock.now() : demo.time + ((performance.now() - demo.wall) / 1000) * playbackRate,
+      rate: playbackRate,
+      running: !clock?.stalled(),
+      limit: loopRangeRef.current?.end ?? range.end,
+    };
+  }, [clock, playbackRate, range]);
+
+  const metronome = useMetronome({ audio, duration, active: isPlaying && !muted, volume, position });
+  const { enabled: metronomeEnabled, prime: primeMetronome } = metronome;
 
   const togglePlay = useCallback(() => {
-    if (metronomeEnabled) metronomeRef.current?.prime();
-    if (clock) {
-      if (isPlaying) {
-        clock.pause();
-        setIsPlaying(false);
-      } else {
-        prevPlayTimeRef.current = currentTime - 1e-4;
-        clock.play();
-        setIsPlaying(true);
-      }
+    if (metronomeEnabled) primeMetronome();
+    if (!clock) {
+      setIsPlaying((prev) => !prev);
       return;
     }
-    setIsPlaying((prev) => {
-      if (!prev) lastSeekStampRef.current = performance.now();
-      return !prev;
-    });
-  }, [clock, currentTime, isPlaying, metronomeEnabled]);
+    if (isPlaying) {
+      clock.pause();
+      setIsPlaying(false);
+      return;
+    }
+    if (needsRestart(range, clock.now())) {
+      clock.seek(range.start);
+      setRawTime(range.start);
+    }
+    clock.play();
+    setIsPlaying(true);
+  }, [clock, isPlaying, metronomeEnabled, primeMetronome, range]);
 
   const toggleMute = useCallback(() => setMuted((prev) => !prev), []);
 
@@ -206,28 +206,22 @@ export function usePlayback(audio: AudioGrid, docDuration: number, locked = fals
 
   const seek = useCallback(
     (t: number) => {
-      const clamped = Math.max(0, Math.min(duration, t));
-      lastSeekStampRef.current = performance.now();
-      prevPlayTimeRef.current = clamped;
-      metronomeRef.current?.reset();
-      setCurrentTime(clamped);
+      const clamped = clampToRange(range, t);
+      setRawTime(clamped);
       clock?.seek(clamped);
       if (clock) setStalled(clock.stalled());
     },
-    [clock, duration],
+    [clock, range],
   );
 
   const selectSegment = useCallback(
     (seg: MusicSegment) => {
       seek(seg.start);
       if (loopMode === "section") {
-        setLoopRange({
-          start: seg.start,
-          end: Math.min(duration, Math.max(seg.start + 0.1, seg.end)),
-        });
+        setLoopRange(clipToRange(range, { start: seg.start, end: seg.end }));
       }
     },
-    [duration, loopMode, seek],
+    [loopMode, range, seek],
   );
 
   const toggleLoopBar = useCallback(() => {
@@ -237,8 +231,8 @@ export function usePlayback(audio: AudioGrid, docDuration: number, locked = fals
       return;
     }
     setLoopMode("bar");
-    setLoopRange(getEightCountRange(audio, currentTime, duration));
-  }, [audio, currentTime, duration, loopMode]);
+    setLoopRange(clipToRange(range, getEightCountRange(audio, currentTime, duration)));
+  }, [audio, currentTime, duration, loopMode, range]);
 
   const toggleLoopSection = useCallback(() => {
     if (loopMode === "section") {
@@ -249,11 +243,8 @@ export function usePlayback(audio: AudioGrid, docDuration: number, locked = fals
     const seg = getCurrentSegment(audio, currentTime) ?? audio.segments?.[0] ?? null;
     if (!seg) return;
     setLoopMode("section");
-    setLoopRange({
-      start: seg.start,
-      end: Math.min(duration, Math.max(seg.start + 0.1, seg.end)),
-    });
-  }, [audio, currentTime, duration, loopMode]);
+    setLoopRange(clipToRange(range, { start: seg.start, end: seg.end }));
+  }, [audio, currentTime, loopMode, range]);
 
   const nudgeBar = useCallback(
     (deltaBars: number) => {
@@ -261,19 +252,12 @@ export function usePlayback(audio: AudioGrid, docDuration: number, locked = fals
         loopMode === "bar" && loopRange
           ? loopRange
           : getEightCountRange(audio, currentTime, duration);
-      const nextRange = shiftEightCountRange(audio, base, deltaBars, duration);
+      const nextRange = clipToRange(range, shiftEightCountRange(audio, base, deltaBars, duration));
       if (loopMode === "bar") setLoopRange(nextRange);
       seek(nextRange.start);
     },
-    [audio, currentTime, duration, loopMode, loopRange, seek],
+    [audio, currentTime, duration, loopMode, loopRange, range, seek],
   );
-
-  const toggleMetronome = useCallback(() => {
-    setMetronomeEnabled((prev) => {
-      if (!prev) metronomeRef.current?.prime();
-      return !prev;
-    });
-  }, []);
 
   const clearLoop = useCallback(() => {
     setLoopMode("none");
@@ -282,11 +266,14 @@ export function usePlayback(audio: AudioGrid, docDuration: number, locked = fals
 
   const resetSource = useCallback((playing: boolean) => {
     setMediaDuration(0);
-    setCurrentTime(0);
+    setRawTime(0);
     setIsPlaying(playing);
   }, []);
 
-  const getTime = useCallback(() => clockRef.current?.frameTime?.() ?? clockRef.current?.now() ?? 0, []);
+  const getTime = useCallback(
+    () => clampToRange(range, clockRef.current?.frameTime?.() ?? clockRef.current?.now() ?? 0),
+    [range],
+  );
 
   return {
     clock,
@@ -295,10 +282,11 @@ export function usePlayback(audio: AudioGrid, docDuration: number, locked = fals
     bindClock,
     getTime,
     duration,
+    range,
     isPlaying,
     stalled,
     currentTime,
-    poseTime: presentedTime ?? currentTime,
+    poseTime: clampToRange(range, presentedTime ?? currentTime),
     playbackRate,
     volume,
     muted,
@@ -314,7 +302,7 @@ export function usePlayback(audio: AudioGrid, docDuration: number, locked = fals
     toggleLoopBar,
     toggleLoopSection,
     nudgeBar,
-    toggleMetronome,
+    toggleMetronome: metronome.toggle,
     clearLoop,
     resetSource,
   };

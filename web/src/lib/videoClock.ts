@@ -130,6 +130,7 @@ export async function createYouTubeClock({
   let rawValue = startSeconds;
   let rawWall = performance.now();
   let ytState = -1;
+  let shown = false;
   let advancing = false;
   let rate = 1;
   let wantPaused = true;
@@ -176,6 +177,7 @@ export async function createYouTubeClock({
           }
           accrueDrift();
           advancing = data === YT_STATE_PLAYING;
+          shown ||= advancing;
           rawWall = performance.now();
           if (data === YT_STATE_ENDED) handlers.onEnded();
           handlers.onPlayingChange(data === YT_STATE_PLAYING || data === YT_STATE_BUFFERING);
@@ -230,6 +232,7 @@ export async function createYouTubeClock({
   };
 
   const stalled = () => {
+    if (!shown) return true;
     if (ytState === YT_STATE_BUFFERING) return true;
     if (seekPending(p.getCurrentTime())) return true;
     const total = p.getDuration();

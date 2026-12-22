@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import type { AudioGrid, MusicSegment } from "@shared/schema/formation.ts";
 import { getMusicGridState, getSegmentStyle, type LoopRange } from "../lib/musicGrid";
+import type { PlayRange } from "../lib/playRange";
 import { MusicTimeline, type LoopMode } from "./MusicTimeline";
 
 interface TransportBarProps {
@@ -20,6 +21,7 @@ interface TransportBarProps {
   isPlaying: boolean;
   currentTime: number;
   duration: number;
+  range: PlayRange;
   playbackRate: number;
   volume: number;
   muted: boolean;
@@ -56,6 +58,7 @@ export function TransportBar({
   isPlaying,
   currentTime,
   duration,
+  range,
   playbackRate,
   volume,
   muted,
@@ -97,6 +100,7 @@ export function TransportBar({
           audio={audio}
           currentTime={currentTime}
           duration={duration}
+          range={range}
           loopRange={loopRange}
           loopMode={loopMode}
           onSeek={onSeek}
@@ -122,8 +126,8 @@ export function TransportBar({
 
           <div className="min-w-0 tabular-nums sm:w-44">
             <div className="flex flex-wrap items-baseline gap-x-1.5 whitespace-nowrap">
-              <span className="text-base text-fg">{formatClock(loading ? 0 : currentTime, 2)}</span>
-              <span className="text-sm text-mute">/ {loading ? "-:--" : formatClock(duration, 0)}</span>
+              <span className="text-base text-fg">{formatClock(loading ? 0 : currentTime - range.start, 2)}</span>
+              <span className="text-sm text-mute">/ {loading ? "-:--" : formatClock(range.end - range.start, 0)}</span>
               {!loading && grid.bpm > 0 && <span className="text-sm text-mute sm:hidden">{grid.bpm} BPM</span>}
             </div>
             <div className="flex gap-2 whitespace-nowrap text-sm text-soft">

@@ -6,6 +6,7 @@ import {
   getSegmentStyle,
   type LoopRange,
 } from "../lib/musicGrid";
+import { clampToRange, type PlayRange } from "../lib/playRange";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { token, withAlpha } from "../lib/theme";
 
@@ -15,6 +16,7 @@ interface MusicTimelineProps {
   audio: AudioGrid;
   currentTime: number;
   duration: number;
+  range: PlayRange;
   loopRange: LoopRange | null;
   loopMode: LoopMode;
   onSeek: (t: number) => void;
@@ -23,6 +25,7 @@ interface MusicTimelineProps {
 
 const LABEL_PAD_PX = 16;
 const BAR_TICK_PX = 13;
+const RMS_HZ = 30;
 
 function labelFits(label: string, widthPx: number): boolean {
   let textPx = 0;
@@ -34,6 +37,7 @@ export function MusicTimeline({
   audio,
   currentTime,
   duration,
+  range,
   loopRange,
   loopMode,
   onSeek,
@@ -46,10 +50,20 @@ export function MusicTimeline({
   const [trackWidth, setTrackWidth] = useState(0);
   const flowStrip = useMediaQuery("(max-width: 639px), (pointer: coarse)");
 
-  const safeDuration = Math.max(0.1, duration);
-  const segments = audio.segments ?? [];
+  const { start: from, end: to } = range;
+  const span = Math.max(0.1, to - from);
+  const segments = useMemo(
+    () =>
+      (audio.segments ?? [])
+        .map((seg) => ({ seg, sec: Math.min(to, seg.end) - Math.max(from, seg.start) }))
+        .filter(({ sec }) => sec > 0),
+    [audio, from, to],
+  );
   const currentSegment = useMemo(() => getCurrentSegment(audio, currentTime), [audio, currentTime]);
-  const barTicks = useMemo(() => getBarTickTimes(audio, safeDuration), [audio, safeDuration]);
+  const barTicks = useMemo(
+    () => getBarTickTimes(audio, duration).filter((t) => t >= from && t < to),
+    [audio, duration, from, to],
+  );
 
   useEffect(() => {
     const container = containerRef.current;
@@ -74,9 +88,9 @@ export function MusicTimeline({
       if (!canvas) return;
       const rect = canvas.getBoundingClientRect();
       if (rect.width <= 0) return;
-      onSeek(Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)) * safeDuration);
+      onSeek(from + Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)) * span);
     },
-    [onSeek, safeDuration],
+    [from, onSeek, span],
   );
 
   useEffect(() => {
@@ -100,7 +114,7 @@ export function MusicTimeline({
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
 
-      const timeToX = (t: number) => Math.max(0, Math.min(w, (t / safeDuration) * w));
+      const timeToX = (t: number) => Math.max(0, Math.min(w, ((t - from) / span) * w));
 
       if (loopRange && loopMode !== "none") {
         const lx1 = timeToX(loopRange.start);
@@ -124,7 +138,7 @@ export function MusicTimeline({
 
       const playheadX = timeToX(currentTime);
       const midY = h * 0.5;
-      const rms = audio.rms_30hz;
+      const rms = audio.rms_30hz?.slice(Math.round(from * RMS_HZ), Math.round(to * RMS_HZ));
       if (rms && rms.length > 1) {
         let maxRms = 0.05;
         for (let i = 0; i < rms.length; i++) if (rms[i] > maxRms) maxRms = rms[i];
@@ -151,7 +165,7 @@ export function MusicTimeline({
     const ro = new ResizeObserver(draw);
     ro.observe(container);
     return () => ro.disconnect();
-  }, [audio, barTicks, currentTime, loopMode, loopRange, safeDuration]);
+  }, [audio, barTicks, currentTime, from, loopMode, loopRange, span, to]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     isDraggingRef.current = true;
@@ -174,14 +188,14 @@ export function MusicTimeline({
   const handleKeyDown = (e: React.KeyboardEvent<HTMLCanvasElement>) => {
     if (e.key === "ArrowLeft") {
       e.preventDefault();
-      onSeek(Math.max(0, currentTime - 1));
+      onSeek(clampToRange(range, currentTime - 1));
     } else if (e.key === "ArrowRight") {
       e.preventDefault();
-      onSeek(Math.min(safeDuration, currentTime + 1));
+      onSeek(clampToRange(range, currentTime + 1));
     }
   };
 
-  const playheadPct = Math.max(0, Math.min(100, (currentTime / safeDuration) * 100));
+  const playheadPct = Math.max(0, Math.min(100, ((currentTime - from) / span) * 100));
 
   return (
     <div ref={containerRef} className="relative flex w-full flex-col overflow-hidden rounded-md border border-line bg-surface shell:flex-1">
@@ -196,9 +210,9 @@ export function MusicTimeline({
               : "relative flex h-7 w-full shrink-0 border-b border-ink"
           }
         >
-          {segments.map((seg, idx) => {
+          {segments.map(({ seg, sec }, idx) => {
             const label = getSegmentStyle(seg.label).displayLabel;
-            const widthPx = ((seg.end - seg.start) / safeDuration) * trackWidth;
+            const widthPx = (sec / span) * trackWidth;
             const showLabel = flowStrip || labelFits(label, widthPx);
             return (
               <button
@@ -208,7 +222,7 @@ export function MusicTimeline({
                 aria-current={currentSegment === seg ? "true" : undefined}
                 aria-label={label}
                 title={label}
-                style={flowStrip ? undefined : { width: `${((seg.end - seg.start) / safeDuration) * 100}%` }}
+                style={flowStrip ? undefined : { width: `${(sec / span) * 100}%` }}
                 className={
                   flowStrip
                     ? "btn btn-quiet shrink-0 px-4"
@@ -228,8 +242,8 @@ export function MusicTimeline({
           tabIndex={0}
           aria-label="Timeline scrubber"
           aria-valuemin={0}
-          aria-valuemax={safeDuration}
-          aria-valuenow={Number(currentTime.toFixed(2))}
+          aria-valuemax={Number(span.toFixed(2))}
+          aria-valuenow={Number((currentTime - from).toFixed(2))}
           onKeyDown={handleKeyDown}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
