@@ -8,7 +8,7 @@ REDESCENDING_ROUNDS = 6
 
 
 def penalized_path(target: np.ndarray, weight: np.ndarray, acceleration: np.ndarray | float,
-                   velocity: float = 0.0, prior: np.ndarray | None = None,
+                   velocity: np.ndarray | float = 0.0, prior: np.ndarray | None = None,
                    prior_weight: np.ndarray | float = 1e-6) -> np.ndarray:
     n = len(target)
     prior = np.zeros(n) if prior is None else prior
@@ -24,10 +24,10 @@ def penalized_path(target: np.ndarray, weight: np.ndarray, acceleration: np.ndar
     bands[1, 1:n - 1] += -2.0 * bend
     bands[1, 2:n] += -2.0 * bend
     bands[0, 2:n] += bend
-    if velocity:
-        bands[2, :-1] += velocity
-        bands[2, 1:] += velocity
-        bands[1, 1:] -= velocity
+    pull = np.broadcast_to(np.asarray(velocity, float), n - 1)
+    bands[2, :-1] += pull
+    bands[2, 1:] += pull
+    bands[1, 1:] -= pull
     return solveh_banded(bands, weight * target + prior_weight * prior)
 
 

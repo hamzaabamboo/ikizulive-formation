@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -8,10 +9,14 @@ from scipy.ndimage import gaussian_filter1d, maximum_filter1d
 
 from .body_tracks import complete_body
 from .claim_tracklets import DUPLICATE_DISTANCE, Candidate, claim, frame_candidates, torso_center
+from .ground_contact import (
+    ANKLES, HIP_NOISE_M, POSE_DEPTH_NOISE_M, airborne_height, floor_scale, hip_ground, jump_lift, pixels_per_metre, shared_jump,
+)
 from .occlusion_geometry import Projector, iou
 from .occlusion_placement import place_hidden_behind
 from .pose_kinematics import smooth_heading, torso_heading
-from .stage_path import bib_torso, foot_observation, solve_stage_path, stage_noise
+from .stage_path import bib_torso, lower_body, solve_stage_path, stage_noise
+from .stray_sightings import believable_slivers, stray_frames
 from .unison_pose import fill_hidden_poses, steady_pose
 
 DETECTOR, EXTRA, MESH, WIDE = 0, 1, 2, 3
@@ -19,13 +24,22 @@ REJECT_IOU = 0.6
 HIDDEN_LOOSE_M = 1.5
 EVIDENCE_REACH = 8
 TORSO_JOINTS = [1, 4, 11, 14]
-ANKLE_JOINTS = [3, 6]
 MIN_SLIVER = 0.15
+THIN_SLIVER = 0.35
+WALL_ROW_PX = 1.5
+WALL_SHARE = 0.35
+WALL_HITS = 40
+OWN_BIB = 0.1
+STAYED_SEC = 4.0
+STAYED_M = (0.35, 0.8)
 STEADY_REACH = 6
 STEADY_VOTES = 5
 STEADY_BASE_PX = 15.0
 STEADY_PX_PER_FRAME = 8.0
 HIDDEN_PLACED_M = 0.3
+PLACEMENT_REACH_M = (0.75, 1.5)
+PLACEMENT_DEVIATION = (4.0, 1.0)
+PLACEMENT_EDGE_SEC = 0.4
 CLAIM_KEYS = ("bbox", "foot_uv", "keypoints", "confidence")
 
 
@@ -54,7 +68,7 @@ class SongEvidence:
         self.bibs = {}
         if bibs and bibs.exists():
             found = json.loads(bibs.read_bytes())
-            self.bibs = steady_hits({(row[0], found["members"][row[1]]): row[2:] for row in found["found"]})
+            self.bibs = steady_hits(off_the_wall({(row[0], found["members"][row[1]]): row[2:] for row in found["found"]}))
 
     def mesh_for(self, frame: int, dancer: dict) -> np.ndarray | None:
         shape = self.mesh_shape[frame]
@@ -66,6 +80,19 @@ class SongEvidence:
         if distance[nearest] > DUPLICATE_DISTANCE:
             return None
         return np.asarray(self.mesh[frame][nearest]["keypoints"], float)[:, :2]
+
+
+def off_the_wall(hits: dict[tuple[int, str], list]) -> dict[tuple[int, str], list]:
+    walls = {}
+    for member in {name for _, name in hits}:
+        rows = np.array([hit[2] for (_, name), hit in hits.items() if name == member and hit[7] < THIN_SLIVER])
+        if len(rows) < WALL_HITS:
+            continue
+        share = np.array([(np.abs(rows - row) <= WALL_ROW_PX).mean() for row in rows])
+        if share.max() >= WALL_SHARE:
+            walls[member] = rows[share.argmax()]
+    return {key: hit for key, hit in hits.items()
+            if hit[7] >= THIN_SLIVER or key[1] not in walls or abs(hit[2] - walls[key[1]]) > 2 * WALL_ROW_PX}
 
 
 def steady_hits(hits: dict[tuple[int, str], list]) -> dict[tuple[int, str], list]:
@@ -107,6 +134,20 @@ def _block_rejected(candidates: dict[int, list[Candidate]], rejected: dict, memb
                         candidate.log_probability[members.index(member)] = -50.0
 
 
+def hide_strays(doc: dict, evidence: SongEvidence, homography: dict, locked: dict[str, set[int]]) -> dict[str, np.ndarray]:
+    projector = Projector(homography["image_points"], homography["stage_points"])
+    changed = {}
+    others = [{evidence.members.index(d["member_id"]): torso_center(d) for d in f["dancers"] if d["visible"] and not d["occluded"]} for f in doc["frames"]]
+    for member, track in member_tracks(doc).items():
+        stage = np.array([[d["x"], d["y"]] for d in track], float)
+        scale = pixels_per_metre(projector, projector.image(stage))
+        column = evidence.members.index(member)
+        changed[member] = stray_frames(track, evidence.rows, column, scale, locked.get(member, set()), doc["video"]["fps"], others)
+        for i in np.flatnonzero(changed[member]):
+            track[i]["occluded"] = True
+    return changed
+
+
 def claim_hidden(doc: dict, evidence: SongEvidence, rejected: dict) -> dict[str, np.ndarray]:
     tracks = member_tracks(doc)
     members = evidence.members
@@ -131,53 +172,150 @@ def claim_hidden(doc: dict, evidence: SongEvidence, rejected: dict) -> dict[str,
 def rebuild_stage(doc: dict, evidence: SongEvidence, homography: dict) -> None:
     projector = Projector(homography["image_points"], homography["stage_points"])
     fps = doc["video"]["fps"]
-    half, depth = doc["stage"]["width_m"] / 2, doc["stage"]["depth_m"]
-    _solve_paths(doc, evidence, projector, fps, half, depth, HIDDEN_LOOSE_M)
+    bodies = lower_bodies(doc, evidence)
+    drop_unlikely_slivers(doc, evidence, projector)
+    measure_jumps(doc, bodies, projector)
+    _solve_paths(doc, evidence, bodies, projector, HIDDEN_LOOSE_M, straight=True)
     seen_paths = {m: np.array([[d["x"], d["y"]] for d in track]) for m, track in member_tracks(doc).items()}
-    place_hidden_behind(doc, projector, fps)
+    place_hidden_behind(doc, projector, fps, PLACEMENT_REACH_M, PLACEMENT_DEVIATION, round(PLACEMENT_EDGE_SEC * fps), exits=False)
     for member, track in member_tracks(doc).items():
         found = np.array([(i, member) in evidence.bibs for i in range(len(track))], float)
         trust = np.clip(1.5 * gaussian_filter1d(maximum_filter1d(found, 2 * EVIDENCE_REACH + 1), EVIDENCE_REACH / 2), 0, 1)
+        known = np.array([d["visible"] and not d["occluded"] for d in track]) | (found > 0)
+        trust = np.maximum(trust, stayed_put(known, seen_paths[member], fps))
         for i, d in enumerate(track):
             if d["visible"] and d["occluded"] and trust[i] > 0:
                 d["x"], d["y"] = (float(v) for v in trust[i] * seen_paths[member][i] + (1 - trust[i]) * np.array([d["x"], d["y"]]))
-    _solve_paths(doc, evidence, projector, fps, half, depth, HIDDEN_PLACED_M)
+    _solve_paths(doc, evidence, bodies, projector, HIDDEN_PLACED_M, straight=False)
 
 
-def torso_rise(dancer: dict) -> np.ndarray:
-    pose = np.asarray(dancer["pose_3d"], float)
-    torso, ankles = pose[TORSO_JOINTS, :2].mean(0), pose[ANKLE_JOINTS, :2].mean(0)
-    return np.array([torso[0] - ankles[0], -torso[1]])
+def stayed_put(known: np.ndarray, path: np.ndarray, fps: float) -> np.ndarray:
+    trust = np.zeros(len(known))
+    frames = np.flatnonzero(known)
+    for a, b in zip(frames, frames[1:]):
+        if 1 < b - a <= STAYED_SEC * fps and (np.abs(path[b] - path[a]) <= STAYED_M).all():
+            trust[a:b + 1] = 1.0
+    return trust
 
 
-def _solve_paths(doc: dict, evidence: SongEvidence, projector: Projector, fps: float, half: float, depth: float, hidden_noise: float) -> None:
+def drop_unlikely_slivers(doc: dict, evidence: SongEvidence, projector: Projector) -> None:
+    fps = doc["video"]["fps"]
+    for i, frame in enumerate(doc["frames"]):
+        worn = [(torso_center(d), d["bbox"][3] - d["bbox"][1]) for d in frame["dancers"] if d["visible"] and not d["occluded"]]
+        for member in evidence.members:
+            hit = evidence.bibs.get((i, member))
+            if hit and any(np.linalg.norm(bib_torso(hit, 1.0)[0] - centre) < OWN_BIB * height for centre, height in worn):
+                del evidence.bibs[(i, member)]
+    for member, track in member_tracks(doc).items():
+        known = np.array([d["visible"] and not d["occluded"] for d in track])
+        if not known.any():
+            continue
+        depth = np.interp(np.arange(len(track)), np.flatnonzero(known), [d["y"] for d, k in zip(track, known) if k])
+        scale = pixels_per_metre(projector, projector.image(np.c_[np.zeros(len(track)), depth]))
+        across = np.array([torso_center(d)[0] if k else 0.0 for d, k in zip(track, known)])
+        slivers = {i: float(bib_torso(hit, 1.0)[0][0]) for (i, name), hit in evidence.bibs.items() if name == member}
+        keep = believable_slivers(known, across, slivers, scale, fps)
+        for i in slivers.keys() - keep:
+            del evidence.bibs[(i, member)]
+
+
+def torso_centre(dancer: dict) -> np.ndarray:
+    return np.asarray(dancer["pose_3d"], float)[TORSO_JOINTS].mean(0)
+
+
+@dataclass
+class LowerBody:
+    ankles: np.ndarray
+    hips: np.ndarray
+    pixels: np.ndarray
+    seen: np.ndarray
+
+
+def lower_bodies(doc: dict, evidence: SongEvidence) -> dict[str, LowerBody]:
+    bodies = {}
+    for member, track in member_tracks(doc).items():
+        n = len(track)
+        body = LowerBody(np.full((n, 2, 2), np.nan), np.full((n, 2), np.nan), np.ones(n), np.zeros(n, bool))
+        for i, d in enumerate(track):
+            if not d["visible"] or d["occluded"]:
+                continue
+            body.seen[i] = True
+            ankles, hips, body.pixels[i] = lower_body(d, evidence.mesh_for(i, d))
+            if ankles is not None:
+                body.ankles[i] = ankles
+            if hips is not None:
+                body.hips[i] = hips
+        bodies[member] = body
+    return bodies
+
+
+def measure_jumps(doc: dict, bodies: dict[str, LowerBody], projector: Projector) -> None:
+    fps = doc["video"]["fps"]
+    tracks = member_tracks(doc)
+    heights, seen = [], []
+    for member, track in tracks.items():
+        body = bodies[member]
+        known = ~np.isnan(body.ankles).any((1, 2)) & ~np.isnan(body.hips).any(1)
+        low, hip = np.zeros(len(track)), np.zeros(len(track))
+        low[known], hip[known] = body.ankles[known, :, 1].max(1), body.hips[known, 1]
+        scale = floor_scale(projector, low, known, fps)
+        lift = jump_lift(low, hip, scale, known, fps)
+        for d, metres, pixels in zip(track, lift, lift * scale):
+            d["lift"], d["lift_px"] = float(metres), float(pixels)
+        heights.append(airborne_height(lift, fps))
+        seen.append(body.seen)
+    heights, seen = np.array(heights), np.array(seen)
+    group = shared_jump(heights, seen)
+    for track, own, mask in zip(tracks.values(), heights, seen):
+        for d, z in zip(track, np.where(mask, own, group)):
+            d["z"], d["is_airborne"] = round(float(z), 3), bool(z > 0)
+
+
+def _solve_paths(doc: dict, evidence: SongEvidence, bodies: dict[str, LowerBody], projector: Projector, hidden_noise: float, straight: bool) -> None:
+    fps = doc["video"]["fps"]
+    half, depth = doc["stage"]["width_m"] / 2, doc["stage"]["depth_m"]
     for member, track in member_tracks(doc).items():
         active = np.array([i for i, d in enumerate(track) if d["visible"]])
-        if len(active) < 4:
+        body = bodies[member]
+        if len(active) < 4 or not body.seen[active].any():
             continue
         rows = [track[i] for i in active]
-        visible = np.array([not d["occluded"] for d in rows])
-        if not visible.any():
-            continue
+        visible = body.seen[active]
         prior = np.array([[d["x"], d["y"]] for d in rows])
-        feet = projector.image(prior)
-        scale = np.linalg.norm(projector.image(prior + [0.5, 0]) - projector.image(prior - [0.5, 0]), axis=1)
-        noise = np.ones((len(rows), 2))
-        seen = visible.copy()
-        for k, (i, d) in enumerate(zip(active, rows)):
-            if visible[k]:
-                points = np.asarray(d["keypoints"], float)
-                feet[k], pixels = foot_observation(points[:, :2], points[:, 2], evidence.mesh_for(int(i), d), d["foot_uv"])
-                noise[k] = pixels / 2, pixels
-            elif (int(i), member) in evidence.bibs:
-                torso, noise[k] = bib_torso(evidence.bibs[(int(i), member)], scale[k])
-                feet[k] = torso - torso_rise(d) * scale[k]
+        observed, ground, noise, seen = prior.copy(), projector.image(prior), np.ones((len(rows), 2)), visible.copy()
+
+        ankles = np.where(np.isnan(body.ankles[active]), np.array([[d["foot_uv"]] * 2 for d in rows], float), body.ankles[active])[visible]
+        pose = np.array([rows[k]["pose_3d"] for k in np.flatnonzero(visible)], float)
+        lift = np.array([rows[k]["lift"] for k in np.flatnonzero(visible)])
+        lower = ankles[np.arange(len(ankles)), ankles[:, :, 1].argmax(1)]
+        ground[visible] = lower + np.c_[np.zeros(len(lift)), [rows[k]["lift_px"] for k in np.flatnonzero(visible)]]
+        scale = pixels_per_metre(projector, ground[visible])
+        hip_u = body.hips[active][visible, 0]
+        hip_u = np.where(np.isnan(hip_u), ankles[:, :, 0].mean(1) - scale * pose[:, ANKLES, 0].mean(1), hip_u)
+        observed[visible] = hip_ground(projector, ankles, hip_u, lift, pose, scale)
+        noise[visible] = body.pixels[active][visible, None] * [0.5, 1.0]
+
+        scale = pixels_per_metre(projector, ground)
+        for k in np.flatnonzero(~visible):
+            hit = evidence.bibs.get((int(active[k]), member))
+            if hit:
+                torso, noise[k] = bib_torso(hit, scale[k])
+                across, rise, _ = torso_centre(rows[k])
+                ground[k] = torso + scale[k] * np.array([-across, rise + rows[k]["z"]])
                 seen[k] = True
-        path = solve_stage_path(projector.stage(feet), stage_noise(projector.to_stage, feet, noise), seen, visible, prior, fps, hidden_noise)
+        found = seen & ~visible
+        if found.any():
+            observed[found] = projector.stage(ground[found])
+        if straight:
+            steps, known = np.arange(len(rows)), np.flatnonzero(seen)
+            prior[~seen] = np.stack([np.interp(steps, known, observed[known, axis]) for axis in (0, 1)], axis=1)[~seen]
+        sigma = stage_noise(projector.to_stage, ground, noise)
+        sigma = np.hypot(sigma, np.where(visible[:, None], [HIP_NOISE_M, POSE_DEPTH_NOISE_M], 0.0))
+        path = solve_stage_path(observed, sigma, seen, visible, prior, fps, hidden_noise)
         path[:, 0] = np.clip(path[:, 0], -half, half)
         path[:, 1] = np.clip(path[:, 1], 0, depth)
         for d, (x, y) in zip(rows, path):
-            d["x"], d["y"] = round(float(x), 4), round(float(y), 4)
+            d["x"], d["y"], d["anchor"] = round(float(x), 4), round(float(y), 4), "hips"
 
 
 def rebuild_hidden_poses(doc: dict) -> dict:
@@ -233,8 +371,8 @@ def rebuild_bodies(doc: dict, evidence: SongEvidence, homography: dict) -> None:
         pose = np.array([d["pose_3d"] for d in rows], float)
         stage = np.array([[d["x"], d["y"]] for d in rows])
         ground = projector.image(stage)
-        scale = np.linalg.norm(projector.image(stage + [0.5, 0]) - projector.image(stage - [0.5, 0]), axis=1)
-        root = ground - np.c_[np.zeros(len(rows)), scale * pose[:, 0, 1]]
+        scale = pixels_per_metre(projector, ground)
+        root = ground - np.c_[np.zeros(len(rows)), scale * (pose[:, 0, 1] + [d["z"] for d in rows])]
         torso, trust = np.zeros((len(rows), 2)), np.zeros(len(rows))
         for k, (i, d) in enumerate(zip(active, rows)):
             hit = None if seen[k] else evidence.bibs.get((i, d["member_id"]))

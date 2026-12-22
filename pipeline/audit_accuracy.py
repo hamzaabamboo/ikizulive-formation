@@ -9,6 +9,7 @@ import cv2
 import numpy as np
 from scipy.optimize import linear_sum_assignment
 
+from src.ikizulive_pipeline.ground_contact import support_offset
 from src.ikizulive_pipeline.label_remap import MIN_IOU, _iou, load_keyframe_labels, resolve_labels
 from refine_tracks import COCO_TO_H36M
 
@@ -46,8 +47,13 @@ def camera(path: Path) -> np.ndarray:
     )
 
 
+def standing_point(dancer: dict) -> np.ndarray:
+    point = np.array([dancer["x"], dancer["y"]])
+    return point + support_offset(dancer["pose_3d"]) if dancer.get("anchor") == "hips" and dancer.get("pose_3d") else point
+
+
 def geometry(dancer: dict, detection: dict, matrix: np.ndarray) -> tuple[float, list]:
-    u, v, w = matrix @ [dancer["x"], dancer["y"], 1]
+    u, v, w = matrix @ [*standing_point(dancer), 1]
     stage = np.linalg.norm(np.array([u, v]) / w - detection["foot_uv"])
     pose = np.array(dancer["pose_3d"])[COCO_TO_H36M, :2] * [1, -1]
     pixels = np.array(detection["keypoints"])[5:]
@@ -69,7 +75,7 @@ def landmarks(dancers: list, labels: dict, matrix: np.ndarray) -> dict:
         if name not in members:
             continue
         d = members[name]
-        u, v, w = matrix @ [d["x"], d["y"], 1]
+        u, v, w = matrix @ [*standing_point(d), 1]
         support.append(float(np.linalg.norm(np.array([u, v]) / w - point)))
     for name, side, x, y, u, v in labels["arms"]:
         if not members.get(name, {}).get("pose_3d"):
@@ -86,7 +92,7 @@ def landmarks(dancers: list, labels: dict, matrix: np.ndarray) -> dict:
         elif ay == by:
             depth["tied"] += 1
         else:
-            correct = (members[a]["y"] - members[b]["y"]) * (ay - by) < 0
+            correct = (standing_point(members[a])[1] - standing_point(members[b])[1]) * (ay - by) < 0
             depth["correct" if correct else "wrong"] += 1
     return {"support_px": support, "arm_degrees": angles, "depth_order": depth,
             "missing_support": len(labels["support"]) - len(support),

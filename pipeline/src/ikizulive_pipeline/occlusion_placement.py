@@ -28,7 +28,7 @@ def _runs(doc: dict, member: str) -> list[tuple[int, int]]:
     return runs
 
 
-def _feasible(frame: dict, member: str, cand_xy: np.ndarray, proj: Projector, hmodel, width_ratio: float, size) -> tuple[np.ndarray, np.ndarray]:
+def _feasible(frame: dict, member: str, cand_xy: np.ndarray, proj: Projector, hmodel, width_ratio: float, size, exits: bool) -> tuple[np.ndarray, np.ndarray]:
     uv = proj.image(cand_xy)
     vis = visible_boxes(frame, member)
     out = np.zeros(len(cand_xy), bool)
@@ -36,18 +36,20 @@ def _feasible(frame: dict, member: str, cand_xy: np.ndarray, proj: Projector, hm
     for k, (u, v) in enumerate(uv):
         h = max(60.0, hmodel[0] * v + hmodel[1])
         box = (u - h * width_ratio / 2, v - h, u + h * width_ratio / 2, v)
-        offscreen = box[2] < 0 or box[0] > size[0] or box[3] < 0 or box[1] > size[1]
+        offscreen = exits and (box[2] < 0 or box[0] > size[0] or box[3] < 0 or box[1] > size[1])
         c = 1.0 if offscreen else cover_fraction(box, vis)
         cover[k] = c
         out[k] = c >= MIN_COVER
     return out, cover
 
 
-def place_hidden_behind(doc: dict, proj: Projector, fps: float) -> dict:
+def place_hidden_behind(doc: dict, proj: Projector, fps: float, reach: tuple[float, float] = (GRID_RADIUS_M, GRID_RADIUS_M),
+                        deviation: tuple[float, float] = (DEVIATION_WEIGHT, DEVIATION_WEIGHT), edge_frames: int = 0, exits: bool = True) -> dict:
     size = (doc["video"]["width"], doc["video"]["height"])
     hmodel = height_model(doc)
     axis = np.arange(-GRID_RADIUS_M, GRID_RADIUS_M + 1e-9, GRID_STEP_M)
-    offsets = np.array([(dx, dy) for dx in axis for dy in axis])
+    offsets = np.array([(dx, dy) for dx in axis for dy in axis if abs(dx) <= reach[0] and abs(dy) <= reach[1]])
+    cost = (offsets ** 2 * deviation).sum(1)
     stats = {"runs": 0, "frames": 0, "infeasible_frames": 0}
     members = sorted({d["member_id"] for f in doc["frames"] for d in f["dancers"]})
     for member in members:
@@ -61,11 +63,15 @@ def place_hidden_behind(doc: dict, proj: Projector, fps: float) -> dict:
             unary = np.zeros((len(keys), k))
             for ki, i in enumerate(keys):
                 cand = base[i] + offsets
-                feas, cover = _feasible(doc["frames"][a + i], member, cand, proj, hmodel, width_ratio, size)
+                feas, cover = _feasible(doc["frames"][a + i], member, cand, proj, hmodel, width_ratio, size, exits)
                 if not feas.any():
                     stats["infeasible_frames"] += 1
                     feas[:] = True
-                unary[ki] = np.where(feas, DEVIATION_WEIGHT * (offsets**2).sum(1) + COVER_WEIGHT * (1.0 - cover), INFEASIBLE)
+                room = min(1.0, (i + 1) / edge_frames, (n - i) / edge_frames) if edge_frames else 1.0
+                feas &= (np.abs(offsets) <= np.array(reach) * room + 1e-9).all(1)
+                if not feas.any():
+                    feas = (offsets == 0).all(1)
+                unary[ki] = np.where(feas, cost + COVER_WEIGHT * (1.0 - cover), INFEASIBLE)
             start_xy = _anchor(doc, a - 1, member)
             end_xy = _anchor(doc, b + 1, member)
             dts = np.array([1.0 / fps] + [(keys[j] - keys[j - 1]) / fps for j in range(1, len(keys))])

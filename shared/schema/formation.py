@@ -34,6 +34,7 @@ class VideoMetadata(BaseModel):
     duration_sec: float
     frame_count: int
     sample_stride: int = 1
+    trim: tuple[float, float] | None = None
 
 
 class HomographyCalibration(BaseModel):

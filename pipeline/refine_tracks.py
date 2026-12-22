@@ -8,7 +8,7 @@ from scipy.ndimage import gaussian_filter1d, uniform_filter1d
 from anchor_tracks import apply_anchors, apply_support, place_observation, repair_path
 from export_web import POSE_SCALE, build_compact
 from src.ikizulive_pipeline.label_remap import _iou
-from src.ikizulive_pipeline.reconstruct import SongEvidence, claim_hidden, member_tracks, rebuild_bodies, rebuild_hidden_poses, rebuild_stage, steady_poses
+from src.ikizulive_pipeline.reconstruct import SongEvidence, claim_hidden, hide_strays, member_tracks, rebuild_bodies, rebuild_hidden_poses, rebuild_stage, steady_poses
 from src.ikizulive_pipeline.pose_kinematics import (
     BONES, BONE_INDEX, KNEES, LR_SWAP_RATIO, clamp_hinges, mirror_permutation,
     smooth_heading, torso_frame, torso_heading, unit,
@@ -206,6 +206,21 @@ def refine_track(track: list[dict]) -> tuple[float, float, int]:
     return *residuals.sum(axis=1), residuals.shape[1]
 
 
+def refine_poses(doc: dict, source: Path) -> None:
+    tracks = {}
+    for frame in doc["frames"]:
+        for dancer in frame["dancers"]:
+            if dancer["visible"] and dancer.get("pose_3d"):
+                tracks.setdefault(dancer["track_id"], []).append(dancer)
+    scores = [refine_track(track) for track in tracks.values()]
+    if any(after >= before for before, after, n in scores if n and before > 0):
+        raise ValueError(f"No improvement for at least one track in {source}")
+    before, after, count = np.sum(scores, axis=0)
+    if not count:
+        raise ValueError(f"No measurable joints in {source}")
+    print(source.stem, int(count), round(before / count, 2), round(after / count, 2), flush=True)
+
+
 def refine_song(source: Path, target: Path, secondary: Path | None, appearance: Path | None = None) -> None:
     doc = json.loads(source.read_bytes())
     current = json.loads(target.read_bytes())
@@ -230,12 +245,23 @@ def refine_song(source: Path, target: Path, secondary: Path | None, appearance: 
     if appearance and secondary:
         evidence = SongEvidence(source.parent, secondary.parent, appearance, appearance.with_name(f"{target.stem}.bibs.json"))
         homography = json.loads((source.parent / "homography.json").read_bytes())
+        locked = {}
+        for frame, rows in corrections[target.stem].items():
+            for row in rows:
+                locked.setdefault(row["member"], set()).add(int(frame))
+        strays = hide_strays(doc, evidence, homography, locked)
         claimed = claim_hidden(doc, evidence, rejected)
+        late = hide_strays(doc, evidence, homography, locked)
         for member, track in member_tracks(doc).items():
-            if claimed[member].any():
-                repair_path(track, claimed[member], doc["video"]["fps"])
+            changed = strays[member] | claimed[member] | late[member]
+            if changed.any():
+                repair_path(track, changed, doc["video"]["fps"])
+        print(target.stem, "strays", {m: int(v.sum()) for m, v in strays.items()}, "late", {m: int(v.sum()) for m, v in late.items() if v.any()}, flush=True)
         print(target.stem, "claimed", {m: int(v.sum()) for m, v in claimed.items()}, flush=True)
         print(target.stem, "hidden poses", rebuild_hidden_poses(doc), flush=True)
+    refine_poses(doc, source)
+    if evidence:
+        print(target.stem, "steadied poses", steady_poses(doc), flush=True)
         rebuild_stage(doc, evidence, homography)
     support = json.loads((reference / "landmarks.json").read_bytes()).get(target.stem)
     if support:
@@ -255,19 +281,7 @@ def refine_song(source: Path, target: Path, secondary: Path | None, appearance: 
                         break
                     depth += float(np.clip(track[i]["y"] - depth, -dy, dy))
                 track[i]["y"] = depth
-    tracks = {}
-    for frame in doc["frames"]:
-        for dancer in frame["dancers"]:
-            if dancer["visible"] and dancer.get("pose_3d"):
-                tracks.setdefault(dancer["track_id"], []).append(dancer)
-    scores = [refine_track(track) for track in tracks.values()]
-    if any(after >= before for before, after, n in scores if n and before > 0):
-        raise ValueError(f"No improvement for at least one track in {source}")
-    before, after, count = np.sum(scores, axis=0)
-    if not count:
-        raise ValueError(f"No measurable joints in {source}")
     if evidence:
-        print(target.stem, "steadied poses", steady_poses(doc), flush=True)
         rebuild_bodies(doc, evidence, homography)
     compact = build_compact(doc)
     for key in ("video", "stage", "roster", "frame_count", "format", "track_member_map"):
@@ -285,7 +299,6 @@ def refine_song(source: Path, target: Path, secondary: Path | None, appearance: 
     temp = target.with_suffix(".tmp")
     temp.write_text(json.dumps(current, ensure_ascii=False, separators=(",", ":"), allow_nan=False))
     temp.replace(target)
-    print(target.stem, int(count), round(before / count, 2), round(after / count, 2), flush=True)
 
 
 def main() -> None:

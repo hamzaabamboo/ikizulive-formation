@@ -19,7 +19,8 @@ JOINT_ACCELERATION = {**{j: 14.0 for j in (0, 1, 2, 3, 4, 5, 6, 11, 12)}, 7: 30.
                       13: 28.0, 14: 28.0, 15: 38.0, 16: 38.0}
 RESIDUAL_DECAY = 0.004
 RESIDUAL_VELOCITY = 0.03
-HIDDEN_STIFFNESS = 400.0
+HIDDEN_BEND_FRAMES = 4.0
+SCALE_BEND_FRAMES = 20.0
 SIDE_GROUPS = (((5, 6), (7, 8), (9, 10)), ((11, 12), (13, 14), (15, 16)))
 SWAP_COST = 0.012
 
@@ -60,7 +61,8 @@ def body_scale(points: np.ndarray, conf: np.ndarray, offsets: np.ndarray, fallba
         fallback = fallback * np.median((ratio / fallback)[measurable])
     good = measurable & (ratio > 0.6 * fallback) & (ratio < 1.6 * fallback)
     target = np.where(good, np.log(np.maximum(ratio, 1.0) / fallback), 0.0)
-    path, _ = robust_path(target, good * 1.0, 0.12, acceleration=bend_penalty(0.05, 0.6, fps), velocity=0.5, prior_weight=0.01)
+    bend = bend_penalty(0.05, 0.6, fps)
+    path, _ = robust_path(target, good * 1.0, 0.12, acceleration=bend, velocity=bend / SCALE_BEND_FRAMES ** 2, prior_weight=0.01)
     return fallback * np.exp(path)
 
 
@@ -121,15 +123,16 @@ def complete_body(points: np.ndarray, conf: np.ndarray, mesh: np.ndarray, mesh_o
         found = torso_weight > 0
         root_target[found] = torso[found] - placed[found][:, [5, 6, 11, 12]].mean(1)
         root_weight = np.where(found, torso_weight, root_weight)
-    stiff = np.where((weight[:, [5, 6, 11, 12]] > 0).any(1), 1.0, HIDDEN_STIFFNESS)
-    stiff = np.exp(gaussian_filter1d(np.log(stiff), 1.5))
+    known = root_weight > 0
+    gap = ~(known[1:] & known[:-1])
+    bend = bend_penalty(JOINT_NOISE_M, 12.0, fps)
     median = float(np.median(scale))
     root = np.empty_like(root_target)
     for axis in range(2):
         offset, _ = robust_path(
             np.where(root_weight > 0, root_target[:, axis] - root_prior[:, axis], 0.0), np.minimum(root_weight, 2.0),
-            OUTLIER_M * median * 1.5, acceleration=bend_penalty(JOINT_NOISE_M, 12.0, fps) * stiff,
-            velocity=RESIDUAL_VELOCITY, prior_weight=RESIDUAL_DECAY,
+            OUTLIER_M * median * 1.5, acceleration=bend,
+            velocity=np.where(gap, bend / HIDDEN_BEND_FRAMES ** 2, RESIDUAL_VELOCITY), prior_weight=np.where(known, RESIDUAL_DECAY, 1e-6),
         )
         root[:, axis] = root_prior[:, axis] + offset
 

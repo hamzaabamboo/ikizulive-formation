@@ -7,6 +7,7 @@ from scipy.ndimage import gaussian_filter1d
 from scipy.optimize import linear_sum_assignment
 
 from src.ikizulive_pipeline.calibration import project_uv
+from src.ikizulive_pipeline.ground_contact import support_offset
 from src.ikizulive_pipeline.label_remap import load_keyframe_labels, resolve_labels
 from src.ikizulive_pipeline.pose_kinematics import smooth_heading, stabilize_pose_sequence, torso_heading
 
@@ -156,7 +157,8 @@ def apply_support(doc: dict, labels: dict) -> None:
             width = doc["stage"]["width_m"]
             if not -width / 2 <= x <= width / 2:
                 x = dancer["x"]
-            shifts[member] = x - dancer["x"], y - dancer["y"]
+            standing = support_offset(dancer["pose_3d"]) if dancer.get("anchor") == "hips" else (0.0, 0.0)
+            shifts[member] = float(x - dancer["x"] - standing[0]), float(y - dancer["y"] - standing[1])
     for i in range(max(0, center - radius), min(len(frames), center + radius + 1)):
         weight = float(0.5 + 0.5 * np.cos(np.pi * (i - center) / radius))
         for dancer in frames[i]["dancers"]:

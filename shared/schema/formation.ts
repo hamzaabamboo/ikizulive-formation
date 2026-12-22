@@ -18,6 +18,7 @@ export interface VideoMetadata {
   duration_sec: number;
   frame_count: number;
   sample_stride: number;
+  trim?: [number, number];
 }
 
 export interface HomographyCalibration {
