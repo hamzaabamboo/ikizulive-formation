@@ -8,6 +8,7 @@ from scipy.ndimage import gaussian_filter1d, uniform_filter1d
 from anchor_tracks import apply_anchors, apply_support, place_observation, repair_path
 from export_web import POSE_SCALE, build_compact
 from src.ikizulive_pipeline.label_remap import _iou
+from src.ikizulive_pipeline.reconstruct import SongEvidence, claim_hidden, member_tracks, rebuild_bodies, rebuild_hidden_poses, rebuild_stage, steady_poses
 from src.ikizulive_pipeline.pose_kinematics import (
     BONES, BONE_INDEX, KNEES, LR_SWAP_RATIO, clamp_hinges, mirror_permutation,
     smooth_heading, torso_frame, torso_heading, unit,
@@ -205,7 +206,7 @@ def refine_track(track: list[dict]) -> tuple[float, float, int]:
     return *residuals.sum(axis=1), residuals.shape[1]
 
 
-def refine_song(source: Path, target: Path, secondary: Path | None) -> None:
+def refine_song(source: Path, target: Path, secondary: Path | None, appearance: Path | None = None) -> None:
     doc = json.loads(source.read_bytes())
     current = json.loads(target.read_bytes())
     manual = Path(__file__).parent / "manual_keyframes" / target.name
@@ -225,6 +226,17 @@ def refine_song(source: Path, target: Path, secondary: Path | None) -> None:
         recover_observations(doc, json.loads(secondary.read_bytes()), matches)
     rejected = json.loads((reference / "rejected_returns.json").read_bytes()).get(target.stem, {})
     reject_misidentifications(doc, rejected, corrections[target.stem])
+    evidence = None
+    if appearance and secondary:
+        evidence = SongEvidence(source.parent, secondary.parent, appearance, appearance.with_name(f"{target.stem}.bibs.json"))
+        homography = json.loads((source.parent / "homography.json").read_bytes())
+        claimed = claim_hidden(doc, evidence, rejected)
+        for member, track in member_tracks(doc).items():
+            if claimed[member].any():
+                repair_path(track, claimed[member], doc["video"]["fps"])
+        print(target.stem, "claimed", {m: int(v.sum()) for m, v in claimed.items()}, flush=True)
+        print(target.stem, "hidden poses", rebuild_hidden_poses(doc), flush=True)
+        rebuild_stage(doc, evidence, homography)
     support = json.loads((reference / "landmarks.json").read_bytes()).get(target.stem)
     if support:
         apply_support(doc, support)
@@ -254,6 +266,9 @@ def refine_song(source: Path, target: Path, secondary: Path | None) -> None:
     before, after, count = np.sum(scores, axis=0)
     if not count:
         raise ValueError(f"No measurable joints in {source}")
+    if evidence:
+        print(target.stem, "steadied poses", steady_poses(doc), flush=True)
+        rebuild_bodies(doc, evidence, homography)
     compact = build_compact(doc)
     for key in ("video", "stage", "roster", "frame_count", "format", "track_member_map"):
         if current[key] != compact[key]:
@@ -279,13 +294,15 @@ def main() -> None:
     parser.add_argument("songs", type=Path)
     parser.add_argument("--song")
     parser.add_argument("--secondary", type=Path)
+    parser.add_argument("--appearance", type=Path)
     args = parser.parse_args()
     for entry in json.loads((args.songs / "index.json").read_bytes()):
         song = entry["id"]
         if args.song and song != args.song:
             continue
         path = Path(song) / f"{song}.formation.json"
-        refine_song(args.source / path, args.songs / f"{song}.json", args.secondary and args.secondary / path)
+        refine_song(args.source / path, args.songs / f"{song}.json", args.secondary and args.secondary / path,
+                    args.appearance and args.appearance / f"{song}.appearance.npz")
 
 
 if __name__ == "__main__":

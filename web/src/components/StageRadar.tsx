@@ -9,6 +9,7 @@ import {
   type StageBounds,
   type TrailSample,
 } from "../lib/formationLookup";
+import { createMarkerLabelLayout, layoutMarkerLabels, type MarkerLabel } from "../lib/labelLayout";
 import { trackKeyAction } from "../lib/trackCycle";
 import { font, token, withAlpha } from "../lib/theme";
 
@@ -32,7 +33,13 @@ interface HitNode {
   py: number;
 }
 
+interface RadarLabel extends MarkerLabel {
+  text: string;
+  color: string;
+}
+
 const NO_DANCERS: DancerObservation[] = [];
+const LABEL_HEIGHT = 14;
 
 export function StageRadar({
   doc,
@@ -51,13 +58,16 @@ export function StageRadar({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const hitNodesRef = useRef<HitNode[]>([]);
+  const labelsRef = useRef(createMarkerLabelLayout());
 
   useEffect(() => {
     const container = containerRef.current;
     const canvas = canvasRef.current;
     if (!container || !canvas) return;
+    let raf = 0;
 
     const draw = () => {
+      cancelAnimationFrame(raf);
       const rect = container.getBoundingClientRect();
       const dpr = window.devicePixelRatio || 1;
       const targetW = Math.max(1, Math.round(rect.width * dpr));
@@ -77,8 +87,8 @@ export function StageRadar({
       const depthM = doc.stage.depth_m || 6;
       const stepM = doc.stage.numbering_step_m || 1;
 
-      const padX = 28;
-      const padTop = 36;
+      const padX = 14;
+      const padTop = 28;
       const padBottom = 42;
       const availW = Math.max(120, rect.width - padX * 2);
       const availH = Math.max(100, rect.height - padTop - padBottom);
@@ -99,56 +109,55 @@ export function StageRadar({
         return originY + (1 - norm) * stageH;
       };
 
-      ctx.fillStyle = token("--color-floor");
-      ctx.strokeStyle = token("--color-line");
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.roundRect(originX, originY, stageW, stageH, 8);
-      ctx.fill();
-      ctx.stroke();
-
-      const halfW = widthM / 2;
-      const maxMark = Math.floor(halfW - 0.001);
-      for (let m = -maxMark; m <= maxMark; m += stepM) {
-        const gx = toCanvasX(m);
-        const isCenter = Math.abs(m) < 0.001;
+      const centerX = originX + stageW / 2;
+      const stepPx = stepM * scale;
+      const strokeLine = (x1: number, y1: number, x2: number, y2: number, alpha: number) => {
+        ctx.strokeStyle = withAlpha(token("--color-fg"), alpha);
         ctx.beginPath();
-        ctx.moveTo(gx, originY);
-        ctx.lineTo(gx, originY + stageH);
-        ctx.strokeStyle = withAlpha(token("--color-fg"), isCenter ? 0.24 : 0.08);
-        ctx.lineWidth = isCenter ? 1.25 : 1;
-        if (isCenter) ctx.setLineDash([4, 4]);
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
         ctx.stroke();
-        ctx.setLineDash([]);
+      };
+      const axisY = rect.height - 34;
 
-        const numLabel = String(Math.abs(Math.round(m)));
-        ctx.font = isCenter ? font(700, 12) : font(500, 11);
-        ctx.fillStyle = isCenter ? token("--color-fg") : token("--color-mute");
-        ctx.textAlign = "center";
-        ctx.textBaseline = "top";
-        ctx.fillText(numLabel, gx, originY + stageH + 6);
-        ctx.textBaseline = "bottom";
-        ctx.fillText(numLabel, gx, originY - 5);
+      ctx.fillStyle = token("--color-floor");
+      ctx.fillRect(0, 0, rect.width, rect.height);
+      ctx.lineWidth = 1;
+
+      const firstRow = -Math.floor(originY / stepPx);
+      const lastRow = Math.floor((axisY - originY) / stepPx);
+      const depthSteps = Math.round(depthM / stepM);
+      for (let row = firstRow; row <= lastRow; row++) {
+        const gy = originY + row * stepPx;
+        strokeLine(0, gy, rect.width, gy, row === 0 || row === depthSteps ? 0.16 : 0.06);
       }
 
-      const depthSteps = Math.floor(depthM / stepM);
-      for (let d = 1; d < depthSteps; d++) {
-        const gy = originY + (d / depthM) * stageH;
-        ctx.beginPath();
-        ctx.moveTo(originX, gy);
-        ctx.lineTo(originX + stageW, gy);
-        ctx.strokeStyle = withAlpha(token("--color-fg"), 0.06);
-        ctx.lineWidth = 1;
-        ctx.stroke();
+      const columns = Math.floor(rect.width / 2 / stepPx);
+      const edgeColumn = Math.round(widthM / 2 / stepM);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      for (let column = -columns; column <= columns; column++) {
+        const gx = centerX + column * stepPx;
+        const isCenter = column === 0;
+        if (isCenter) ctx.setLineDash([4, 4]);
+        strokeLine(gx, 0, gx, axisY, isCenter ? 0.24 : Math.abs(column) === edgeColumn ? 0.16 : 0.08);
+        ctx.setLineDash([]);
+
+        const numLabel = String(Math.abs(column) * stepM);
+        ctx.font = isCenter ? font(700, 12) : font(500, 11);
+        if (gx - 8 < 0 || gx + 8 > rect.width) continue;
+        ctx.fillStyle = isCenter ? token("--color-fg") : token("--color-mute");
+        ctx.fillText(numLabel, gx, axisY + 4);
       }
 
       ctx.font = font(500, 11);
       ctx.fillStyle = token("--color-mute");
-      ctx.textAlign = "center";
-      ctx.textBaseline = "bottom";
-      ctx.fillText("Back", originX + stageW / 2, originY - 19);
-      ctx.textBaseline = "top";
-      ctx.fillText("Front / camera", originX + stageW / 2, originY + stageH + 22);
+      ctx.fillText("Front / camera", centerX, axisY + 19);
+      ctx.lineWidth = 4;
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = token("--color-floor");
+      ctx.strokeText("Back", centerX, 8);
+      ctx.fillText("Back", centerX, 8);
 
       for (const dancer of dancers) {
         if (dancer.visible === false) continue;
@@ -177,6 +186,8 @@ export function StageRadar({
       }
 
       const hitNodes: HitNode[] = [];
+      const labels: RadarLabel[] = [];
+      const markers: MarkerLabel[] = [];
 
       const sortedDancers = dancers
         .filter((d) => d.visible !== false)
@@ -243,25 +254,47 @@ export function StageRadar({
         ctx.textBaseline = "middle";
         ctx.fillText(numText, px, py + 0.5);
 
-        const label = member ? member.short_name : `#${dancer.track_id}`;
-        ctx.font = font(600, 12);
-        const labelW = ctx.measureText(label).width + 10;
-        const labelH = 18;
-        const labelX = px - labelW / 2;
-        const labelY = py + radius + 4;
-
-        ctx.fillStyle = withAlpha(token("--color-ink"), 0.8);
-        ctx.beginPath();
-        ctx.roundRect(labelX, labelY, labelW, labelH, 4);
-        ctx.fill();
-
-        ctx.fillStyle = isSelected ? token("--color-fg") : color;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(label, px, labelY + labelH / 2 + 0.5);
-
         ctx.restore();
+
+        const text = member ? member.short_name : `#${dancer.track_id}`;
+        ctx.font = font(600, 12);
+        const marker = {
+          id: dancer.track_id,
+          x: px,
+          y: py,
+          radius: isSelected ? radius + 7.5 : radius,
+          w: ctx.measureText(text).width,
+          h: LABEL_HEIGHT,
+        };
+        markers.push(marker);
+        if (!isDimmed || isSelected) {
+          labels.push({ ...marker, text, color: isSelected ? token("--color-fg") : color });
+        }
       }
+
+      const spots = layoutMarkerLabels(labelsRef.current, labels, markers, {
+        left: 2,
+        top: 24,
+        right: rect.width - 2,
+        bottom: axisY,
+      });
+      ctx.font = font(600, 12);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.lineJoin = "round";
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = token("--color-floor");
+      for (const label of labels) {
+        const spot = spots.get(label.id);
+        if (spot) ctx.strokeText(label.text, spot.x, spot.y);
+      }
+      for (const label of labels) {
+        const spot = spots.get(label.id);
+        if (!spot) continue;
+        ctx.fillStyle = label.color;
+        ctx.fillText(label.text, spot.x, spot.y);
+      }
+      if (!labelsRef.current.settled) raf = requestAnimationFrame(draw);
 
       hitNodesRef.current = hitNodes;
     };
@@ -269,7 +302,10 @@ export function StageRadar({
     draw();
     const ro = new ResizeObserver(draw);
     ro.observe(container);
-    return () => ro.disconnect();
+    return () => {
+      cancelAnimationFrame(raf);
+      ro.disconnect();
+    };
   }, [
     dancers,
     doc,
@@ -311,7 +347,7 @@ export function StageRadar({
 
   return (
     <section className={`flex min-h-0 flex-col ${className}`}>
-      <div ref={containerRef} className="relative min-h-0 flex-1 overflow-hidden rounded-lg border border-line bg-surface">
+      <div ref={containerRef} className="relative min-h-0 flex-1 overflow-hidden rounded-lg border border-line bg-floor">
         <canvas
           ref={canvasRef}
           onClick={handleClick}

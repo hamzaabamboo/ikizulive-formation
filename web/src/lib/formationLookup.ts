@@ -71,7 +71,20 @@ export function findBracketFrames(
 
 export const MIN_OCCLUSION_STATE_FRAMES = 8;
 export const MIN_AIRBORNE_FRAMES = 5;
+export const MAX_BRIDGED_GAP = 6;
+export const PRESENCE_FADE_FRAMES = 6;
 const AIRBORNE_Z = 0.04;
+
+function bridgeShortGaps(states: boolean[], frames: number[], maxGap: number): boolean[] {
+  const out = states.slice();
+  let last = -1;
+  for (let i = 0; i < states.length; i++) {
+    if (!states[i]) continue;
+    if (last >= 0 && i - last > 1 && frames[i] - frames[last] - 1 <= maxGap) out.fill(true, last + 1, i);
+    last = i;
+  }
+  return out;
+}
 
 function absorbShortRuns(states: boolean[], minFrames: number, onlyTrue = false): boolean[] {
   const out = states.slice();
@@ -93,6 +106,19 @@ function absorbShortRuns(states: boolean[], minFrames: number, onlyTrue = false)
   return out;
 }
 
+function smoothPresence(observed: boolean[], frames: number[], reach: number): number[] {
+  return observed.map((_, i) => {
+    let seen = 0;
+    let total = 0;
+    for (let j = Math.max(0, i - reach); j <= Math.min(observed.length - 1, i + reach); j++) {
+      if (Math.abs(frames[j] - frames[i]) > reach) continue;
+      total++;
+      if (observed[j]) seen++;
+    }
+    return seen / total;
+  });
+}
+
 export function debounceOcclusion(
   doc: FormationDocument,
   minFrames = MIN_OCCLUSION_STATE_FRAMES,
@@ -111,7 +137,8 @@ export function debounceOcclusion(
   const frames = doc.frames.map((f) => ({ ...f, dancers: f.dancers.slice() }));
   for (const list of slots.values()) {
     const source = list.map(({ frame, dancer }) => doc.frames[frame].dancers[dancer]);
-    const observed = absorbShortRuns(source.map((d) => !d.occluded), minFrames, true);
+    const seen = bridgeShortGaps(source.map((d) => !d.occluded), list.map((l) => l.frame), MAX_BRIDGED_GAP);
+    const observed = absorbShortRuns(seen, minFrames, true);
     source.forEach((d, i) => {
       if (!d.confirmed || d.occluded || observed[i]) return;
       for (let j = i; j >= 0 && !source[j].occluded; j--) observed[j] = true;
@@ -121,15 +148,17 @@ export function debounceOcclusion(
       absorbShortRuns(source.map((d) => (d.z ?? 0) > AIRBORNE_Z), minAirborneFrames, true),
       minAirborneFrames,
     );
+    const presence = smoothPresence(observed, list.map((l) => l.frame), PRESENCE_FADE_FRAMES);
     list.forEach(({ frame, dancer }, i) => {
       const d = frames[frame].dancers[dancer];
       const z = d.z ?? 0;
       const grounded = !airborne[i] && z > AIRBORNE_Z;
       const lifted = airborne[i] && z <= AIRBORNE_Z;
-      if (Boolean(d.occluded) === observed[i] || grounded || lifted) {
+      if (Boolean(d.occluded) === observed[i] || grounded || lifted || presence[i] !== Number(observed[i])) {
         frames[frame].dancers[dancer] = {
           ...d,
           occluded: !observed[i],
+          presence: presence[i],
           ...(grounded ? { z: 0, is_airborne: false } : {}),
           ...(lifted ? { z: AIRBORNE_Z + 0.01, is_airborne: true } : {}),
         };
@@ -208,6 +237,7 @@ export function interpolateDancersAtTime(
       z,
       is_airborne: z > 0.04,
       occluded: alpha < 0.5 ? Boolean(a.occluded) : Boolean(b.occluded),
+      presence: lerp(a.presence ?? (a.occluded ? 0 : 1), b.presence ?? (b.occluded ? 0 : 1)),
       visible:
         a.visible !== undefined || b.visible !== undefined
           ? (a.visible ?? b.visible)

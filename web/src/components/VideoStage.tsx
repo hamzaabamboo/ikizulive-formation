@@ -15,6 +15,7 @@ import {
   type VideoClockHandlers,
 } from "../lib/videoClock";
 import { trackKeyAction } from "../lib/trackCycle";
+import { createLabelLayout } from "../lib/labelLayout";
 import { followTransform, viewRect, type CropPath } from "../lib/cropPath";
 
 interface VideoStageProps {
@@ -65,6 +66,7 @@ export function VideoStage({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const zoomRef = useRef<HTMLDivElement | null>(null);
+  const labelsRef = useRef(createLabelLayout());
   const getTimeRef = useRef(getTime);
   getTimeRef.current = getTime;
   const onClockRef = useRef(onClock);
@@ -137,6 +139,7 @@ export function VideoStage({
     const canvas = canvasRef.current;
     if (!box || !canvas) return;
     const zoomEl = zoomRef.current;
+    let raf = 0;
 
     const draw = () => {
       const rect = box.getBoundingClientRect();
@@ -159,11 +162,14 @@ export function VideoStage({
         memberById,
         focusMemberId,
         selectedTrackId,
+        labels: labelsRef.current,
       });
+      if (followPath || labelsRef.current.settled) return;
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(draw);
     };
 
     draw();
-    let raf = 0;
     const tick = () => {
       raf = requestAnimationFrame(tick);
       draw();

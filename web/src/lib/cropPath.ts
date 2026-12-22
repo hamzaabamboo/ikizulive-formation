@@ -101,7 +101,7 @@ export function buildCropPath(doc: FormationDocument, memberId: string): CropPat
   const known = new Uint8Array(n);
   doc.frames.forEach((frame, i) => {
     const d = frame.dancers.find(
-      (x) => x.visible !== false && !x.occluded && resolveMemberId(x, doc.track_member_map) === memberId,
+      (x) => x.visible !== false && resolveMemberId(x, doc.track_member_map) === memberId,
     );
     if (!d) return;
     [x1[i], y1[i], x2[i], y2[i]] = d.bbox;

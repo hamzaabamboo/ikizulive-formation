@@ -5,7 +5,16 @@ import {
   type Member,
 } from "@shared/schema/formation.ts";
 import { resolveMemberId } from "./formationLookup";
+import { type LabelLayout, headAnchor, headCenter, layoutLabels } from "./labelLayout";
 import { font, token, withAlpha } from "./theme";
+
+const OBSERVED_JOINT = 0.4;
+const DRAWN_JOINT = 0.3;
+const ESTIMATED_ALPHA = 0.42;
+const LABEL_SIZES = { regular: { font: 12, height: 18, pad: 12 }, compact: { font: 10, height: 12, pad: 4 } };
+const COMPACT_WIDTH = 480;
+const BODY_EDGES = COCO_SKELETON_EDGES.filter(([a, b]) => a >= 5 && b >= 5);
+const BODY_START = 5;
 
 export interface ContainRect {
   x: number;
@@ -27,6 +36,7 @@ export interface OverlayState {
   memberById: Map<string, Member>;
   focusMemberId: string | null;
   selectedTrackId: number | null;
+  labels: LabelLayout;
 }
 
 export function computeContainRect(
@@ -62,7 +72,7 @@ export function pickTrack(
   let closestTrack: number | null = null;
   let closestDist = 42;
   for (const dancer of dancers) {
-    if (dancer.visible === false || dancer.occluded) continue;
+    if (dancer.visible === false) continue;
     const cx = (map.x(dancer.bbox[0]) + map.x(dancer.bbox[2])) / 2;
     const cy = (map.y(dancer.bbox[1]) + map.y(dancer.bbox[3])) / 2;
     const dist = Math.hypot(clickX - cx, clickY - cy);
@@ -74,115 +84,136 @@ export function pickTrack(
   return closestTrack;
 }
 
+function presenceOf(dancer: DancerObservation): number {
+  return dancer.presence ?? (dancer.occluded ? 0 : 1);
+}
+
+function drawSkeleton(
+  ctx: CanvasRenderingContext2D,
+  map: ReturnType<typeof makeMapper>,
+  dancer: DancerObservation,
+  color: string,
+  alpha: number,
+  width: number,
+): void {
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = width;
+  ctx.lineCap = "round";
+  for (const [aIdx, bIdx] of BODY_EDGES) {
+    const a = dancer.keypoints[aIdx];
+    const b = dancer.keypoints[bIdx];
+    if (!a || !b || a[2] < DRAWN_JOINT || b[2] < DRAWN_JOINT) continue;
+    ctx.globalAlpha = a[2] < OBSERVED_JOINT || b[2] < OBSERVED_JOINT ? alpha * 0.6 : alpha;
+    ctx.beginPath();
+    ctx.moveTo(map.x(a[0]), map.y(a[1]));
+    ctx.lineTo(map.x(b[0]), map.y(b[1]));
+    ctx.stroke();
+  }
+  const [headX, headY] = headCenter(dancer.keypoints);
+  const [leftShoulder, rightShoulder] = [dancer.keypoints[5], dancer.keypoints[6]];
+  ctx.globalAlpha = Math.max(leftShoulder[2], rightShoulder[2]) < OBSERVED_JOINT ? alpha * 0.6 : alpha;
+  ctx.beginPath();
+  ctx.moveTo(map.x((leftShoulder[0] + rightShoulder[0]) / 2), map.y((leftShoulder[1] + rightShoulder[1]) / 2));
+  ctx.lineTo(map.x(headX), map.y(headY));
+  ctx.stroke();
+  for (const [x, y, conf] of dancer.keypoints.slice(BODY_START)) {
+    if (conf < OBSERVED_JOINT) continue;
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    ctx.arc(map.x(x), map.y(y), width * 1.15, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
 export function drawOverlay(
   ctx: CanvasRenderingContext2D,
   geometry: OverlayGeometry,
   state: OverlayState,
 ): void {
-  const { doc, dancers, memberById, focusMemberId, selectedTrackId } = state;
+  const { doc, memberById, focusMemberId, selectedTrackId } = state;
   const { fit } = geometry;
   const map = makeMapper(geometry);
+  const size = fit.w < COMPACT_WIDTH ? LABEL_SIZES.compact : LABEL_SIZES.regular;
+  ctx.font = font(500, size.font);
+  const people = state.dancers
+    .filter((d) => d.visible !== false && d.keypoints.length >= 17)
+    .map((dancer) => {
+      const memberId = resolveMemberId(dancer, doc.track_member_map);
+      const member = memberId ? memberById.get(memberId) : undefined;
+      const focused = focusMemberId !== null && memberId === focusMemberId;
+      const dimmed = focusMemberId !== null && !focused;
+      const presence = presenceOf(dancer);
+      const strength = ESTIMATED_ALPHA + (0.92 - ESTIMATED_ALPHA) * presence;
+      const text = member ? member.short_name : `#${dancer.track_id}`;
+      const anchor = headAnchor(dancer.keypoints);
+      return {
+        dancer,
+        text,
+        focused,
+        labelled: !dimmed || selectedTrackId === dancer.track_id,
+        selected: selectedTrackId === dancer.track_id,
+        color: member?.color ?? token("--color-mute"),
+        alpha: dimmed ? 0.18 * strength : focused ? Math.max(strength, 0.7) : strength,
+        anchorX: map.x(anchor[0]),
+        anchorY: map.y(anchor[1]),
+        width: ctx.measureText(text).width + size.pad,
+      };
+    })
+    .sort((a, b) => a.dancer.foot_uv[1] - b.dancer.foot_uv[1]);
 
-  for (const dancer of dancers) {
-    if (dancer.visible === false || dancer.occluded) continue;
-    const memberId = resolveMemberId(dancer, doc.track_member_map);
-    const member = memberId ? memberById.get(memberId) : undefined;
-    const color = member?.color ?? token("--color-mute");
-    const isFocused = focusMemberId !== null && memberId === focusMemberId;
-    const isDimmed = focusMemberId !== null && !isFocused;
-    const isSelected = selectedTrackId === dancer.track_id;
-
+  for (const p of people) {
     ctx.save();
-    ctx.globalAlpha = isDimmed ? 0.18 : isFocused ? 1 : 0.9;
-
-    if (dancer.keypoints.length >= 17) {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = isFocused ? 2.6 : 1.7;
-      ctx.lineCap = "round";
-      for (const [aIdx, bIdx] of COCO_SKELETON_EDGES) {
-        const kpA = dancer.keypoints[aIdx];
-        const kpB = dancer.keypoints[bIdx];
-        if (!kpA || !kpB || kpA[2] < 0.3 || kpB[2] < 0.3) continue;
-        ctx.beginPath();
-        ctx.moveTo(map.x(kpA[0]), map.y(kpA[1]));
-        ctx.lineTo(map.x(kpB[0]), map.y(kpB[1]));
-        ctx.stroke();
-      }
-      ctx.fillStyle = color;
-      for (const kp of dancer.keypoints) {
-        if (kp[2] < 0.3) continue;
-        ctx.beginPath();
-        ctx.arc(map.x(kp[0]), map.y(kp[1]), isFocused ? 3 : 2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
-    const fx = map.x(dancer.foot_uv[0]);
-    const fy = map.y(dancer.foot_uv[1]);
+    drawSkeleton(ctx, map, p.dancer, p.color, p.alpha, p.focused ? 2.6 : 1.7);
+    ctx.globalAlpha = p.alpha;
+    const fx = map.x(p.dancer.foot_uv[0]);
+    const fy = map.y(p.dancer.foot_uv[1]);
     ctx.beginPath();
-    ctx.arc(fx, fy, isSelected || isFocused ? 5.5 : 4, 0, Math.PI * 2);
-    ctx.fillStyle = color;
+    ctx.arc(fx, fy, p.selected || p.focused ? 5.5 : 4, 0, Math.PI * 2);
+    ctx.fillStyle = p.color;
     ctx.fill();
-    if (isSelected) {
+    if (p.selected) {
       ctx.strokeStyle = token("--color-fg");
       ctx.lineWidth = 2;
       ctx.stroke();
     }
+    ctx.restore();
+  }
 
-    if (dancer.partial === true) {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 1.2;
-      ctx.setLineDash([2.5, 2.5]);
+  const labelled = people.filter((p) => p.labelled);
+  const placed = layoutLabels(
+    state.labels,
+    labelled.map((p) => ({ id: p.dancer.track_id, x: p.anchorX, y: p.anchorY, w: p.width, h: size.height })),
+    { left: fit.x + 4, top: fit.y + 4, right: fit.x + fit.w - 4 },
+  );
+  for (const p of labelled) {
+    const spot = placed.get(p.dancer.track_id);
+    if (!spot) continue;
+    const top = spot.y - size.height;
+    ctx.save();
+    ctx.globalAlpha = p.alpha;
+    if (p.anchorY - spot.y > 6) {
+      ctx.strokeStyle = p.color;
+      ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.arc(fx, fy, isSelected || isFocused ? 9 : 7.5, 0, Math.PI * 2);
+      ctx.moveTo(spot.x, spot.y);
+      ctx.lineTo(p.anchorX, p.anchorY);
       ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.beginPath();
-      ctx.moveTo(fx - 10, fy);
-      ctx.lineTo(fx - 6, fy);
-      ctx.moveTo(fx + 6, fy);
-      ctx.lineTo(fx + 10, fy);
-      ctx.stroke();
-      if (dancer.anchor) {
-        ctx.font = font(500, 10);
-        const anchorW = ctx.measureText(dancer.anchor).width + 8;
-        ctx.fillStyle = withAlpha(token("--color-ink"), 0.75);
-        ctx.beginPath();
-        ctx.roundRect(fx - anchorW / 2, fy + 10, anchorW, 13, 3);
-        ctx.fill();
-        ctx.fillStyle = withAlpha(token("--color-fg"), 0.85);
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(dancer.anchor, fx, fy + 16.5);
-      }
     }
-
-    const [x1, y1, x2] = dancer.bbox;
-    const bx = geometry.mirror ? map.x(x2) : map.x(x1);
-    const bw = Math.abs(map.x(x2) - map.x(x1));
-    const by = map.y(y1);
-
-    const label = member ? member.short_name : `#${dancer.track_id}`;
-    ctx.font = font(500, 12);
-    const pillW = ctx.measureText(label).width + 12;
-    const pillH = 18;
-    const pillX = bx + bw / 2 - pillW / 2;
-    const pillY = Math.max(fit.y + 4, by - pillH - 4);
-
     ctx.fillStyle = withAlpha(token("--color-ink"), 0.78);
     ctx.beginPath();
-    ctx.roundRect(pillX, pillY, pillW, pillH, 9);
+    ctx.roundRect(spot.x - p.width / 2, top, p.width, size.height, size.height / 2);
     ctx.fill();
-    if (isSelected) {
+    if (p.selected) {
       ctx.strokeStyle = token("--color-fg");
       ctx.lineWidth = 1.2;
       ctx.stroke();
     }
-
-    ctx.fillStyle = color;
+    ctx.globalAlpha = Math.max(p.alpha, 0.75);
+    ctx.fillStyle = p.color;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(label, pillX + pillW / 2, pillY + pillH / 2 + 0.5);
+    ctx.fillText(p.text, spot.x, top + size.height / 2 + 0.5);
     ctx.restore();
   }
 }

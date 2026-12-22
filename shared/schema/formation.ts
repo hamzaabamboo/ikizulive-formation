@@ -94,6 +94,7 @@ export interface DancerObservation {
   z?: number;
   is_airborne?: boolean;
   occluded?: boolean;
+  presence?: number;
   visible?: boolean;
   partial?: boolean;
   confirmed?: boolean;

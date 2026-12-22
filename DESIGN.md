@@ -90,6 +90,10 @@ Lucide, kept as a deliberate choice: one 16px stroke weight matches the 1px cont
 - `:active` has a distinct fill and a 1px press; focus uses a 2px amber outline everywhere, inset on elements inside clipped containers.
 - Tabs follow the tabs pattern: `tablist`, `tab` with `aria-selected` and `aria-controls`, one `tabpanel`, roving tabindex, Arrow, Home and End keys.
 - Canvas views are focusable. Video and Formation: Left and Right (or Up and Down) cycle the dancer, Escape clears, Space or Enter on the video plays and pauses. 3D: arrow keys orbit, plus and minus zoom; the buttons do the same for pointer users with a fine pointer.
+- The map draws the metre grid across its whole panel, with the stage edges and the centre line slightly stronger. Reason: a stage box inside the panel left the rest of the panel empty.
+- Map names sit beside their dot, on the side with the least overlap (above, below, right, left), and keep that side until another is clearly better. No leader lines and no label boxes. Metre numbers are printed once, on the camera side. Reason: stacked labels covered the dots and stood apart from them.
+- With a member focused, the video and the map name only that member and the selected dancer; the others stay as faint marks.
+- Video labels use 10px text on a tight 12px plate when the video is under 480px wide. Reason: replayed over all six songs, that hid the fewest names.
 - Loading, empty and error copy names the cause and the next step. The error banner is `role="alert"`; loading and empty messages are `role="status"`.
 - Section strip: on phones and coarse pointers it is a scrolling row of labelled buttons; on fine pointers it stays proportional to the song and hides a label when it does not fit. The current section name is also in the readout beside Play. Reason: no truncated "V…" labels.
 
