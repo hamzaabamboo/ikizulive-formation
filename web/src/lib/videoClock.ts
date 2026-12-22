@@ -23,7 +23,7 @@ export interface VideoClock {
 
 const YT_ERROR_MESSAGES: Record<number, string> = {
   2: "YouTube rejected the video id.",
-  5: "YouTube stopped playback inside this embedded player. Open the video on YouTube, or load a local .mp4 from the Files menu.",
+  5: "YouTube cut this video off in this browser. The fault is on YouTube's side and hits only some browsers. Try another browser, open the video on YouTube, or load a local .mp4 from the Files menu.",
   100: "This video was removed or made private on YouTube.",
   101: "The owner does not allow this video to play outside YouTube.",
   150: "The owner does not allow this video to play outside YouTube.",
@@ -86,8 +86,8 @@ const YT_SEEK_SETTLED_SEC = 0.5;
 const YT_SEEK_TIMEOUT_MS = 1000;
 const YT_LOADED_SLACK_SEC = 0.05;
 const YT_DROPPED_OUT = 5;
-const YT_MAX_REVIVALS = 3;
-const YT_STEADY_MS = 15000;
+const YT_REVIVE_AGAIN_MS = 90000;
+const YT_REVIVE_PATIENCE_MS = 6000;
 
 let apiPromise: Promise<YTNamespace> | null = null;
 
@@ -138,8 +138,8 @@ export async function createYouTubeClock({
   let rawWall = performance.now();
   let ytState = YT_STATE_UNSTARTED;
   let shown = false;
-  let revivals = 0;
-  let revivedAt = 0;
+  let revivedAt = -Infinity;
+  let giveUp: ReturnType<typeof setTimeout> | undefined;
   let advancing = false;
   let rate = 1;
   let wantPaused = true;
@@ -159,8 +159,7 @@ export async function createYouTubeClock({
   const revive = (): boolean => {
     if (!player || !shown) return false;
     const wall = performance.now();
-    if (wall - revivedAt > YT_STEADY_MS) revivals = 0;
-    if (++revivals > YT_MAX_REVIVALS) return false;
+    if (wall - revivedAt < YT_REVIVE_AGAIN_MS) return false;
     revivedAt = wall;
     advancing = false;
     seekTarget = seekTarget ?? rawValue;
@@ -170,9 +169,24 @@ export async function createYouTubeClock({
     superseded = [];
     const video = { videoId, startSeconds: seekTarget };
     if (wantPaused) player.cueVideoById(video);
-    else player.loadVideoById(video);
+    else {
+      player.loadVideoById(video);
+      giveUp = setTimeout(() => fail(YT_DROPPED_OUT), YT_REVIVE_PATIENCE_MS);
+    }
     player.setPlaybackRate(rate);
     return true;
+  };
+
+  const fail = (code: number): string => {
+    clearTimeout(giveUp);
+    advancing = false;
+    wantPaused = true;
+    seekTarget = null;
+    superseded = [];
+    handlers.onPlayingChange(false);
+    const message = YT_ERROR_MESSAGES[code] ?? `${PLAYER_ERROR_PREFIX} ${code}.`;
+    handlers.onError(message);
+    return message;
   };
 
   const ready = new Promise<void>((resolve, reject) => {
@@ -206,20 +220,14 @@ export async function createYouTubeClock({
           accrueDrift();
           advancing = data === YT_STATE_PLAYING;
           shown ||= advancing;
+          if (advancing) clearTimeout(giveUp);
           rawWall = performance.now();
           if (data === YT_STATE_ENDED) handlers.onEnded();
           handlers.onPlayingChange(data === YT_STATE_PLAYING || data === YT_STATE_BUFFERING);
         },
         onError: ({ data }) => {
           if (data === YT_DROPPED_OUT && revive()) return;
-          advancing = false;
-          wantPaused = true;
-          seekTarget = null;
-          superseded = [];
-          handlers.onPlayingChange(false);
-          const message = YT_ERROR_MESSAGES[data] ?? `${PLAYER_ERROR_PREFIX} ${data}.`;
-          handlers.onError(message);
-          reject(new Error(message));
+          reject(new Error(fail(data)));
         },
       },
     });
@@ -303,6 +311,7 @@ export async function createYouTubeClock({
     setVolume: (volume) => send(() => p.setVolume(Math.round(volume * 100))),
     setMuted: (muted) => send(() => (muted ? p.mute() : p.unMute())),
     destroy: () => {
+      clearTimeout(giveUp);
       send(() => p.destroy());
       destroyed = true;
     },

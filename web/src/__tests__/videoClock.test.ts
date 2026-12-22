@@ -74,16 +74,30 @@ describe("YouTube drop-outs", () => {
     expect(clock.now()).toBeCloseTo(50.8, 1);
   });
 
-  it("stays paused when it was paused, and gives up after repeated failures", async () => {
+  it("says so within seconds when the reload does not start playing", async () => {
+    vi.useFakeTimers();
+    const { clock, onError, player } = await open();
+    clock.play();
+    player.time = 59.9;
+    clock.now();
+    player.events.onError({ data: 5 });
+    vi.advanceTimersByTime(5000);
+    expect(onError).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(2000);
+    expect(onError).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
+  it("stays paused when it was paused, and gives up on the second failure", async () => {
     const { clock, onError, player } = await open();
     clock.play();
     player.time = 12;
     clock.now();
     clock.pause();
-    for (let i = 0; i < 3; i++) player.events.onError({ data: 5 });
+    player.events.onError({ data: 5 });
     expect(player.loaded).toHaveLength(0);
-    expect(player.cued).toHaveLength(3);
-    expect(player.cued[2].startSeconds).toBeCloseTo(12);
+    expect(player.cued).toHaveLength(1);
+    expect(player.cued[0].startSeconds).toBeCloseTo(12);
     expect(onError).not.toHaveBeenCalled();
     player.events.onError({ data: 5 });
     expect(onError).toHaveBeenCalledTimes(1);
