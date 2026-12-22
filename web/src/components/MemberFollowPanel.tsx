@@ -10,13 +10,13 @@ interface MemberFollowPanelProps {
 }
 
 export function MemberFollowPanel({ member, hasFootage, follow, onToggleFollow, children }: MemberFollowPanelProps) {
-  const status = !member
-    ? "No member picked. Choose a member in the Focus member row and the video zooms to follow them."
-    : !hasFootage
-      ? `No tracked footage of ${member.short_name} in this song. Pick another member.`
-      : follow
-        ? `The video follows ${member.short_name}.`
-        : "Follow is off. The video shows the full frame.";
+  const status = !follow
+    ? "Video shows the full frame."
+    : !member
+      ? "Pick a member below to zoom in."
+      : hasFootage
+        ? `Video follows ${member.short_name}.`
+        : `No tracked footage of ${member.short_name}. Pick another member.`;
   return (
     <div className="flex h-full min-h-0 flex-col gap-2">
       <div className="flex items-center gap-3">
@@ -27,7 +27,7 @@ export function MemberFollowPanel({ member, hasFootage, follow, onToggleFollow, 
           onClick={onToggleFollow}
           className="btn btn-secondary shrink-0"
         >
-          Follow member: {follow ? "On" : "Off"}
+          Follow: {follow ? "On" : "Off"}
         </button>
         <p role="status" className="min-w-0 text-sm text-soft">
           {status}

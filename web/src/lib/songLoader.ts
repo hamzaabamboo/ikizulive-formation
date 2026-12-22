@@ -50,6 +50,11 @@ const CONF_SCALE = 100;
 const POSE_SCALE = 1000;
 const KEYPOINT_COUNT = 17;
 
+export function parseSongTitle(title: string): { name: string; version: string } {
+  const match = /^「(.+)」(.*)$/.exec(title);
+  return match ? { name: match[1], version: match[2] } : { name: title, version: "" };
+}
+
 export function baseUrl(path: string): string {
   return `${import.meta.env.BASE_URL}${path.replace(/^\//, "")}`;
 }

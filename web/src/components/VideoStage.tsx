@@ -269,7 +269,7 @@ export function VideoStage({
           onClick={onToggleOverlay}
           aria-pressed={showOverlay}
           aria-label="Overlay"
-          className="btn btn-secondary absolute right-2 top-2 max-w-[calc(100%-1rem)] bg-black/60 min-h-11 min-w-11 fine:min-h-0 fine:min-w-9 px-0 backdrop-blur-sm hover:!bg-black/80 @sm:px-3"
+          className="btn btn-plate absolute right-2 top-2 min-w-11 px-0 @sm:px-3"
         >
           {showOverlay ? <Eye className="h-4 w-4" aria-hidden="true" /> : <EyeOff className="h-4 w-4" aria-hidden="true" />}
           <span className="hidden @sm:inline">Overlay</span>

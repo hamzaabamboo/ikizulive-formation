@@ -15,14 +15,16 @@ Dial: ENERGY 1 / RHYTHM 2 / MOTION 1
 ## Focal point and layout
 
 - One focal point: the video. It sits at the top of the left column and is the largest surface at every width.
-- Left column: video, then the transport (timeline, play and time, loop and speed, quiet toggles). Right column: Formation, 3D and Member Cam tabs, member chips, track assignment. Decision: controls attach to the thing they control, and the chips sit beside the three views they filter. Reason: this removes the full-width bottom bands that made the first version read as four stacked toolbars.
+- Header: the song title is the song picker (the title text with a native select laid over it), then the artist and version, then Files. Reason: a separate picker repeated the title.
+- Left column: video, then the timeline, then one control row: play with time and count, sound (metronome, volume), practice tools (loop, speed, mirror). Under about 900px of column width the practice tools take a second row. Right column: Formation, 3D and Member Cam tabs, member chips, track assignment. Decision: controls attach to the thing they control, and the chips sit beside the three views they filter. Reason: this removes the full-width bottom bands that made the first version read as four stacked toolbars.
 - Two layout states, because the viewer is used on phones, tablets and laptops:
   - Stack (under 900px wide or under 560px tall): header, video, transport, then the side panel; the page scrolls. The video is capped at `min(50dvh, max(7.5rem, 100dvh - 17rem))` tall and stays 16:9, so the timeline and Play stay near the top on short windows (Play is on screen from 400px tall up). Reason: the video must not push the transport below the fold, and a two-column shell under 900px leaves the video smaller than the side column.
   - Shell (900px wide and 560px tall or more): fixed viewport, two columns, no page scroll. The side column is `clamp(18rem, 30vw, 30rem)`. Reason: the video must stay the larger view; at 900px wide it is 564px against a 288px column, and the transport stays on screen on laptops from 560px tall.
   - The shell video box is 16:9 at every height through a size container (`100cqh * 16 / 9`).
+  - Both shell columns end on the same line: the left column sets the row height and the side panel fills it. Spare height stays under the page. Reason: the side panel used to stretch to the window and left half of the map panel empty.
 - Overlay toggle: labelled when the video box is 384px wide or more, icon only (with `aria-label="Overlay"`) below that, measured on the video box with a container query.
 - Loading: the header shows the manifest song title and the picker selects it at once; the timeline is a neutral skeleton, the info line reads "Loading song", Play, Space and Loop section are disabled, and the track panel header is disabled. Reason: demo data must never read as the song.
-- Track assignment is a popover anchored above the Tracks header, over the side panel, so the active view keeps its height (473px at 1280x800 before and after). The track list shows four whole rows and then scrolls; the member picker is never clipped. This is the second floating layer, with the same border and shadow as the Files menu.
+- Track assignment is a popover anchored above its header, over the side panel, so the active view keeps its height. It opens only from that header, one step at a time: pick a track, then pick a member. Selecting a dancer names the track in the header and does not open it. Reason: selecting is an everyday action and mapping is a rare correction, and the dialog covered the map. The track list shows four whole rows and then scrolls. Escape and Close return focus to the header. This is the second floating layer, with the same border and shadow as the Files menu.
 
 ## Colour
 
@@ -31,7 +33,7 @@ Graphite base, one amber accent, member colours only on members.
 - Base: ink `#0f0f10`, surface `#17171a`, raised `#202024`, floor `#1b1b1f`, divider `#2a2a2e`. Reason: near-neutral dark keeps the stage footage the brightest, most saturated thing on screen.
 - Text: fg `#ececef`, soft `#b4b4bb`, mute `#8b8b93`. Reason: three steps are enough for title, content and meta; all pass 4.5:1 on ink, surface and raised (mute on raised is 4.80).
 - Control edge `#74747d`. Reason: control boundaries must reach 3:1 (non-text contrast). Measured 4.14 on ink, 3.86 on surface, 3.51 on raised. The unplayed waveform uses the same value (3.86 on surface).
-- Accent amber `#f5c542`, used for the playhead, loop range, selected or pressed state, the 3D selection ring and the focus ring. Reason: amber on graphite reads as a stage light and is not a member colour. 11.81:1 on ink. Never used for decoration or for primary buttons.
+- Accent amber `#f5c542`, used for the playhead, loop range, anything switched on or picked, the 3D selection ring and the focus ring. Reason: amber on graphite reads as a stage light and is not a member colour. 11.81:1 on ink. Never used for decoration or for primary buttons.
 - Member colours (from the roster data) appear only on member dots, overlay skeletons, radar markers, 3D labels and trails. Reason: they carry identity; spending them on chrome would dilute it.
 - Tokens live once in `web/src/index.css` (`@theme`). Canvas and WebGL code read them through `web/src/lib/theme.ts`, so no hex value is repeated in drawing code. The page background is the `ink` token.
 - Section colours in `musicGrid.ts` are not rendered in the UI; if they are surfaced later they need a decision against the single-accent rule.
@@ -47,28 +49,30 @@ System sans stack: `ui-sans-serif, system-ui, Hiragino Sans, Hiragino Kaku Gothi
 
 - Reason: the content is Japanese song and member names; the system CJK faces render kana and kanji correctly with no font download and no layout shift. Inter was dropped because nothing loaded it, so it only applied where the viewer had it installed.
 - Sizes: 16px titles, 14px time and info lines, 13px controls (14px on phones and touch), 12px meta and section labels, nothing under 12px in the DOM. Canvas labels are 10 to 12px. Reason: content text at 11px failed readability at phone width.
-- Tabular numerals on time, bar count and speeds so the readout does not jitter while playing.
+- Tabular numerals on time, bar count and speeds so the readout does not jitter while playing. Current time shows hundredths, duration shows whole seconds.
 
 ## Control hierarchy (finding 13)
 
 All controls keep their function; weight differs by role.
 
 - Primary: Play, a filled 44px circle in `fg`. The only filled control.
-- Secondary: loop 8 group with previous and next bar, speed group, Loop section, camera presets, Overlay (bordered so it stays visible over footage), member chips (wrapped at every width), track buttons. 1px `edge` border, transparent fill.
-- Tertiary (quiet): Metronome, Mirror, volume, orbit buttons, Tracks header, Unassign, All. Soft text, no border, fill only on hover. On phones Metronome, Mirror and volume sit behind a labelled More button.
-- State: pressed, selected or current is an amber border plus a soft amber fill, never colour alone. Tabs use an amber underline. Reason: one grammar for "on", set by `aria-pressed`, `aria-selected` or `aria-current`, defined once in `index.css`.
+- Secondary: grouped options (loop, speed, camera view) share one `surface` plate (`.segment`) with no outlines. Overlay sits on a dark plate because it is over footage. Load and Follow keep a 1px `edge` border.
+- Tertiary (quiet): Metronome with its BPM, Mirror, volume, orbit buttons (inside the 3D view), member chips (up to five equal columns, fewer when a name would not fit), track buttons, assignment header. Soft text, no border, fill only on hover. On phones Metronome and volume sit behind a labelled More button.
+- The readout beside Play has a fixed width, so the controls keep their row when the section name changes. BPM sits on the Metronome button, and in the readout on phones where that button is behind More.
+- Outlines are for state, not for every control. Reason: 37 outlined elements were on screen with a dancer selected, so no outline meant anything.
+- State: switched on or picked is a 1px amber border plus a soft amber fill, never colour alone. Normal settings that are always one of a set (1x speed, camera view) use a neutral `edge` border and `line` fill (`.btn-option`), and Overlay shows its state with the eye icon. Reason: amber marks what differs from plain playback. Tabs use an amber underline. Reason: one grammar for "on", set by `aria-pressed`, `aria-selected` or `aria-current`, defined once in `index.css`.
 - Radii: 6px for buttons, 8px for panels and the video, full pill for member chips and Play. Reason: chips are the only items that are people, and the pill marks them apart from actions.
 
 ## Spacing
 
-4px scale with 8px between controls (12px between stacked groups). On touch and phone widths every control is at least 44px by 44px with 8px between neighbours. Reason: thumb accuracy, and a control group that reads as one strip when quiet.
+4px scale with 8px between controls (12px between stacked groups). On touch and phone widths every control is at least 44px by 44px with 8px between neighbours, except inside a `.segment` plate, where the options touch and read as one strip. Reason: thumb accuracy, and a control group that reads as one strip when quiet.
 
 ## Icons (finding 11)
 
 Lucide, kept as a deliberate choice: one 16px stroke weight matches the 1px control borders, and every needed glyph exists. The rule is one glyph per meaning:
 
 - Files and export: FolderOpen. Demo: FlaskConical. Load: Upload. Download: Download. Load .json: FileJson.
-- Loop 8: Repeat1. Loop section: Repeat. Previous and next bar: ChevronLeft and ChevronRight.
+- Loop 8 and Loop section are text only. Previous and next bar: ChevronLeft and ChevronRight.
 - More controls: SlidersHorizontal. Mirror: FlipHorizontal2. Volume: Volume1, Volume2, VolumeX.
 - Overlay: Eye and EyeOff. 3D focus: Focus when a member is focused, LocateFixed for centre stage.
 - Camera orbit: arrows; zoom: ZoomIn and ZoomOut. Track panel: ChevronDown, X.
@@ -76,9 +80,9 @@ Lucide, kept as a deliberate choice: one 16px stroke weight matches the 1px cont
 
 ## Blur, shadow, glow (finding 14)
 
-- Blur: one element, the Overlay toggle on the video (`backdrop-blur-sm`). Reason: it sits on live footage of unknown brightness and needs a legible plate. Nothing else blurs.
+- Blur: one element, the Overlay toggle on the video (`.btn-plate`). Reason: it sits on live footage of unknown brightness and needs a legible plate. Nothing else blurs.
 - Shadow: two elements, the Files menu and the track assignment popover (`shadow-xl`). Reason: they are the only floating layers above content, so they are the only things that are elevated. Everything else is flat.
-- Glow: none. Selection uses an inset ring and border.
+- Glow: none. Selection uses a border and a soft fill.
 
 ## Interaction and states
 
@@ -87,7 +91,7 @@ Lucide, kept as a deliberate choice: one 16px stroke weight matches the 1px cont
 - Tabs follow the tabs pattern: `tablist`, `tab` with `aria-selected` and `aria-controls`, one `tabpanel`, roving tabindex, Arrow, Home and End keys.
 - Canvas views are focusable. Video and Formation: Left and Right (or Up and Down) cycle the dancer, Escape clears, Space or Enter on the video plays and pauses. 3D: arrow keys orbit, plus and minus zoom; the buttons do the same for pointer users with a fine pointer.
 - Loading, empty and error copy names the cause and the next step. The error banner is `role="alert"`; loading and empty messages are `role="status"`.
-- Section strip: on phones and coarse pointers it is a scrolling row of labelled buttons; on fine pointers it stays proportional to the song and hides a label when it does not fit. The current section name is also in the info line. Reason: no truncated "V…" labels.
+- Section strip: on phones and coarse pointers it is a scrolling row of labelled buttons; on fine pointers it stays proportional to the song and hides a label when it does not fit. The current section name is also in the readout beside Play. Reason: no truncated "V…" labels.
 
 ## Not decided here
 

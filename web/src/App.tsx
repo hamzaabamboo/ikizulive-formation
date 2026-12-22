@@ -11,6 +11,7 @@ import { TransportBar } from "./components/TransportBar";
 import { VideoStage } from "./components/VideoStage";
 import { useFormationSource } from "./hooks/useFormationSource";
 import { usePlayback } from "./hooks/usePlayback";
+import { parseSongTitle } from "./lib/songLoader";
 import { isPlayerErrorMessage } from "./lib/videoClock";
 import {
   IKIZULIVE_ROSTER,
@@ -26,9 +27,8 @@ function describeTitle(
   fallbackTitle: string,
 ): { title: string; subtitle: string } {
   if (!songTitle) return { title: fallbackTitle, subtitle: "" };
-  const match = /^「(.+)」(.*)$/.exec(songTitle);
-  if (!match) return { title: songTitle, subtitle: artist ?? "" };
-  return { title: match[1], subtitle: [artist, match[2]].filter(Boolean).join(" ") };
+  const { name, version } = parseSongTitle(songTitle);
+  return { title: name, subtitle: [artist, version].filter(Boolean).join(" ") };
 }
 
 export function App() {
@@ -160,9 +160,9 @@ export function App() {
         </div>
       )}
 
-      <main className="grid grid-cols-1 gap-3 p-3 shell:min-h-0 shell:flex-1 shell:grid-cols-[minmax(0,1fr)_clamp(18rem,30vw,30rem)] shell:gap-4 shell:p-4">
+      <main className="grid grid-cols-1 gap-3 p-3 shell:min-h-0 shell:flex-1 shell:content-start shell:grid-cols-[minmax(0,1fr)_clamp(18rem,30vw,30rem)] shell:grid-rows-[minmax(0,max-content)] shell:gap-4 shell:p-4">
         <div className="flex flex-col gap-3 shell:min-h-0">
-          <div className="flex flex-col justify-center shell:min-h-0 shell:flex-1 shell:[container-type:size]">
+          <div className="shell:aspect-video shell:min-h-0 shell:[container-type:size]">
             <VideoStage
               source={source.videoSource}
               loading={source.loading}

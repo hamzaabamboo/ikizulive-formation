@@ -27,23 +27,23 @@ const ORBIT_BUTTONS: ReadonlyArray<{ label: string; icon: typeof ArrowLeft; move
   { label: "Zoom out", icon: ZoomOut, move: [0, 0, 1.25] },
 ];
 
-interface CameraToolbarProps {
+interface CameraPresetsProps {
   activePreset: CameraPreset;
   focusMemberId: string | null;
   onSelectPreset: (preset: CameraPreset) => void;
-  onOrbit: (move: OrbitMove) => void;
 }
 
-export function CameraToolbar({ activePreset, focusMemberId, onSelectPreset, onOrbit }: CameraToolbarProps) {
+export function CameraPresets({ activePreset, focusMemberId, onSelectPreset }: CameraPresetsProps) {
+  const FocusIcon = focusMemberId ? Focus : LocateFixed;
   return (
-    <div className="flex flex-wrap items-center gap-1.5 pb-2">
+    <div role="group" aria-label="Camera view" className="segment mb-2 self-start">
       {PRESETS.map((preset) => (
         <button
           key={preset.id}
           type="button"
           onClick={() => onSelectPreset(preset.id)}
           aria-pressed={activePreset === preset.id}
-          className="btn btn-secondary"
+          className="btn btn-quiet btn-option"
         >
           {preset.label}
         </button>
@@ -52,32 +52,33 @@ export function CameraToolbar({ activePreset, focusMemberId, onSelectPreset, onO
         type="button"
         onClick={() => onSelectPreset("focus")}
         aria-pressed={activePreset === "focus"}
-        className="btn btn-secondary"
+        className="btn btn-quiet btn-option"
         title={
           focusMemberId ? "Orbit around focused member" : "Center stage (select a member chip to track)"
         }
       >
-        {focusMemberId ? (
-          <Focus className="h-4 w-4" aria-hidden="true" />
-        ) : (
-          <LocateFixed className="h-4 w-4" aria-hidden="true" />
-        )}
+        <FocusIcon className="h-4 w-4" aria-hidden="true" />
         Focus
       </button>
-      <div role="group" aria-label="Camera orbit" className="ml-auto hidden items-center gap-0.5 fine:flex">
-        {ORBIT_BUTTONS.map(({ label, icon: Icon, move }) => (
-          <button
-            key={label}
-            type="button"
-            onClick={() => onOrbit(move)}
-            aria-label={label}
-            title={label}
-            className="btn btn-quiet px-2"
-          >
-            <Icon className="h-4 w-4" aria-hidden="true" />
-          </button>
-        ))}
-      </div>
+    </div>
+  );
+}
+
+export function OrbitButtons({ onOrbit }: { onOrbit: (move: OrbitMove) => void }) {
+  return (
+    <div role="group" aria-label="Camera orbit" className="absolute bottom-1 right-1 hidden items-center fine:flex">
+      {ORBIT_BUTTONS.map(({ label, icon: Icon, move }) => (
+        <button
+          key={label}
+          type="button"
+          onClick={() => onOrbit(move)}
+          aria-label={label}
+          title={label}
+          className="btn btn-quiet px-2"
+        >
+          <Icon className="h-4 w-4" aria-hidden="true" />
+        </button>
+      ))}
     </div>
   );
 }

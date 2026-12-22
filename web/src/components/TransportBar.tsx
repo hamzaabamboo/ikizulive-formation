@@ -5,8 +5,6 @@ import {
   FlipHorizontal2,
   Pause,
   Play,
-  Repeat,
-  Repeat1,
   SlidersHorizontal,
   Volume1,
   Volume2,
@@ -42,15 +40,14 @@ interface TransportBarProps {
   onToggleMirror: () => void;
 }
 
-const SPEED_OPTIONS = [0.5, 0.75, 1.0] as const;
+const SPEED_OPTIONS = [0.5, 0.75, 1] as const;
 
-function formatTimecode(sec: number): string {
-  const safe = Math.max(0, sec);
-  const mins = Math.floor(safe / 60);
-  const rem = safe - mins * 60;
-  const whole = Math.floor(rem);
-  const centis = Math.floor((rem - whole) * 100);
-  return `${String(mins).padStart(2, "0")}:${String(whole).padStart(2, "0")}.${String(centis).padStart(2, "0")}`;
+function formatClock(sec: number, decimals: 0 | 2): string {
+  const unit = 10 ** decimals;
+  const ticks = Math.floor(Math.max(0, sec) * unit);
+  const mins = Math.floor(ticks / (60 * unit));
+  const rem = (ticks - mins * 60 * unit) / unit;
+  return `${mins}:${rem.toFixed(decimals).padStart(decimals ? 5 : 2, "0")}`;
 }
 
 export function TransportBar({
@@ -108,118 +105,61 @@ export function TransportBar({
       )}
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <button
-          type="button"
-          onClick={onTogglePlay}
-          disabled={loading}
-          aria-label={isPlaying ? "Pause" : "Play"}
-          className="btn btn-play shrink-0"
-        >
-          {isPlaying ? (
-            <Pause className="h-5 w-5 fill-current" aria-hidden="true" />
-          ) : (
-            <Play className="h-5 w-5 translate-x-0.5 fill-current" aria-hidden="true" />
-          )}
-        </button>
-
-        <div className="flex items-baseline gap-1.5 tabular-nums">
-          <span className="text-base text-fg">{formatTimecode(loading ? 0 : currentTime)}</span>
-          <span className="text-sm text-mute">/ {loading ? "--:--.--" : formatTimecode(duration)}</span>
-        </div>
-
-        <span className="order-last min-w-0 basis-full text-sm text-soft tabular-nums sm:order-none sm:flex-1 sm:basis-auto">
-          {loading
-            ? "Loading song"
-            : `Bar ${grid.barNumber} · ${grid.countIn8}/8${sectionLabel ? ` · ${sectionLabel}` : ""}${grid.bpm > 0 ? ` · ${grid.bpm} BPM` : ""}`}
-        </span>
-
-        <button
-          type="button"
-          onClick={() => setMoreOpen((v) => !v)}
-          aria-expanded={moreOpen}
-          className="btn btn-quiet ml-auto sm:hidden"
-        >
-          <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
-          More
-        </button>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <div role="group" aria-label="Loop one bar" className="flex items-center rounded-md border border-edge">
+        <div className="flex min-w-0 items-center gap-3 max-sm:basis-full">
           <button
             type="button"
-            onClick={() => onNudgeBar(-1)}
-            aria-label="Previous 8-count bar"
-            title="Previous 8-count bar"
-            className="btn btn-quiet px-1.5"
+            onClick={onTogglePlay}
+            disabled={loading}
+            aria-label={isPlaying ? "Pause" : "Play"}
+            className="btn btn-play shrink-0"
           >
-            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+            {isPlaying ? (
+              <Pause className="h-5 w-5 fill-current" aria-hidden="true" />
+            ) : (
+              <Play className="h-5 w-5 translate-x-0.5 fill-current" aria-hidden="true" />
+            )}
           </button>
+
+          <div className="min-w-0 tabular-nums sm:w-44">
+            <div className="flex flex-wrap items-baseline gap-x-1.5 whitespace-nowrap">
+              <span className="text-base text-fg">{formatClock(loading ? 0 : currentTime, 2)}</span>
+              <span className="text-sm text-mute">/ {loading ? "-:--" : formatClock(duration, 0)}</span>
+              {!loading && grid.bpm > 0 && <span className="text-sm text-mute sm:hidden">{grid.bpm} BPM</span>}
+            </div>
+            <div className="flex gap-2 whitespace-nowrap text-sm text-soft">
+              {loading ? (
+                "Loading song"
+              ) : (
+                <>
+                  <span>Bar {grid.barNumber}</span>
+                  <span>{grid.countIn8}/8</span>
+                  {sectionLabel && <span>{sectionLabel}</span>}
+                </>
+              )}
+            </div>
+          </div>
+
           <button
             type="button"
-            onClick={onToggleLoopBar}
-            aria-pressed={loopMode === "bar"}
-            className="btn btn-quiet px-2"
+            onClick={() => setMoreOpen((v) => !v)}
+            aria-expanded={moreOpen}
+            className="btn btn-quiet ml-auto sm:hidden"
           >
-            <Repeat1 className="h-4 w-4" aria-hidden="true" />
-            Loop 8
-          </button>
-          <button
-            type="button"
-            onClick={() => onNudgeBar(1)}
-            aria-label="Next 8-count bar"
-            title="Next 8-count bar"
-            className="btn btn-quiet px-1.5"
-          >
-            <ChevronRight className="h-4 w-4" aria-hidden="true" />
+            <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+            More
           </button>
         </div>
 
-        <div role="group" aria-label="Playback speed" className="flex items-center rounded-md border border-edge">
-          {SPEED_OPTIONS.map((rate) => (
-            <button
-              key={rate}
-              type="button"
-              onClick={() => onChangeRate(rate)}
-              aria-pressed={Math.abs(playbackRate - rate) < 0.01}
-              className="btn btn-quiet px-2.5 tabular-nums"
-            >
-              {rate === 1 ? "1.0×" : `${rate}×`}
-            </button>
-          ))}
-        </div>
-
-        <button
-          type="button"
-          onClick={onToggleLoopSection}
-          disabled={loading || !hasSegments}
-          aria-pressed={loopMode === "section"}
-          className="btn btn-secondary"
-        >
-          <Repeat className="h-4 w-4" aria-hidden="true" />
-          Loop section
-        </button>
-
-        <button
-          type="button"
-          onClick={onToggleMirror}
-          aria-pressed={mirror}
-          title="Flip the video, formation and 3D view left to right"
-          className="btn btn-secondary"
-        >
-          <FlipHorizontal2 className="h-4 w-4" aria-hidden="true" />
-          Mirror
-        </button>
-
-        <div className={`${moreOpen ? "flex" : "hidden"} flex-wrap items-center gap-1 sm:ml-auto sm:flex`}>
+        <div className={`${moreOpen ? "flex" : "hidden"} items-center gap-2 sm:ml-auto sm:flex`}>
           <button
             type="button"
             onClick={onToggleMetronome}
             aria-pressed={metronomeEnabled}
-            title="Toggle beat metronome"
-            className="btn btn-quiet"
+            title={grid.bpm > 0 ? `Click on every beat, ${grid.bpm} BPM` : "Click on every beat"}
+            className="group btn btn-quiet px-2"
           >
             Metronome
+            {grid.bpm > 0 && <span className="tabular-nums text-mute group-aria-pressed:text-soft">{grid.bpm}</span>}
           </button>
 
           <div className="flex items-center">
@@ -240,9 +180,75 @@ export function TransportBar({
               value={displayVolume}
               onChange={(e) => onChangeVolume(parseFloat(e.target.value))}
               aria-label="Audio volume"
-              className="h-9 w-24 accent-fg pointer-coarse:h-11 max-sm:h-11"
+              className="h-9 w-16 accent-fg max-sm:h-11 max-sm:w-24 pointer-coarse:h-11 pointer-coarse:w-24"
             />
           </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div role="group" aria-label="Loop one bar" className="segment">
+            <button
+              type="button"
+              onClick={() => onNudgeBar(-1)}
+              aria-label="Previous 8-count bar"
+              title="Previous 8-count bar"
+              className="btn btn-quiet px-1.5"
+            >
+              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={onToggleLoopBar}
+              aria-pressed={loopMode === "bar"}
+              className="btn btn-quiet px-2"
+            >
+              Loop 8
+            </button>
+            <button
+              type="button"
+              onClick={() => onNudgeBar(1)}
+              aria-label="Next 8-count bar"
+              title="Next 8-count bar"
+              className="btn btn-quiet px-1.5"
+            >
+              <ChevronRight className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={onToggleLoopSection}
+            disabled={loading || !hasSegments}
+            aria-pressed={loopMode === "section"}
+            className="btn btn-quiet px-2"
+          >
+            Loop section
+          </button>
+
+          <div role="group" aria-label="Playback speed" className="segment">
+            {SPEED_OPTIONS.map((rate) => (
+              <button
+                key={rate}
+                type="button"
+                onClick={() => onChangeRate(rate)}
+                aria-pressed={Math.abs(playbackRate - rate) < 0.01}
+                className={`btn btn-quiet px-2 tabular-nums ${rate === 1 ? "btn-option" : ""}`}
+              >
+                {rate}×
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={onToggleMirror}
+            aria-pressed={mirror}
+            title="Flip the video, formation and 3D view left to right"
+            className="btn btn-quiet px-2"
+          >
+            <FlipHorizontal2 className="h-4 w-4" aria-hidden="true" />
+            Mirror
+          </button>
         </div>
       </div>
     </section>

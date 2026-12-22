@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Download, FileJson, FlaskConical, FolderOpen, Upload } from "lucide-react";
-import type { SongManifestEntry } from "../lib/songLoader";
+import { ChevronDown, Download, FileJson, FlaskConical, FolderOpen, Upload } from "lucide-react";
+import { parseSongTitle, type SongManifestEntry } from "../lib/songLoader";
 
 interface AppHeaderProps {
   title: string;
@@ -55,27 +55,31 @@ export function AppHeader({
   ];
 
   return (
-    <header className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-4 py-2.5">
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-3">
-        <h1 className="truncate text-base font-semibold text-fg">{title}</h1>
-        <span className="text-xs text-mute sm:truncate">{subtitle}</span>
+    <header className="flex items-center gap-3 border-b border-line px-3 py-1.5 shell:px-4">
+      <div className="flex min-w-0 flex-1 flex-col sm:flex-row sm:items-center sm:gap-x-3">
+        <div className={songs.length > 0 ? "song-picker btn btn-quiet" : "min-w-0"}>
+          <h1 className="text-base font-semibold leading-6 text-fg max-sm:whitespace-normal sm:truncate">{title}</h1>
+          {songs.length > 0 && (
+            <>
+              <ChevronDown className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <select
+                value={songId ?? ""}
+                onChange={(e) => onSelectSong(e.target.value)}
+                aria-label="Song"
+                className="absolute -inset-px h-[calc(100%+2px)] w-[calc(100%+2px)] text-base opacity-0"
+              >
+                {songId === null && <option value="">Choose song</option>}
+                {songs.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {parseSongTitle(s.title).name}
+                  </option>
+                ))}
+              </select>
+            </>
+          )}
+        </div>
+        {subtitle && <span className="truncate text-xs text-mute max-sm:pb-1">{subtitle}</span>}
       </div>
-
-      {songs.length > 0 && (
-        <select
-          value={songId ?? ""}
-          onChange={(e) => onSelectSong(e.target.value)}
-          aria-label="Song"
-          className="btn btn-secondary order-last w-full min-w-0 bg-ink px-2 text-left sm:order-none sm:w-auto sm:max-w-xs"
-        >
-          {songId === null && <option value="">Choose song</option>}
-          {songs.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.title}
-            </option>
-          ))}
-        </select>
-      )}
 
       <div ref={menuRef} className="relative shrink-0">
         <button

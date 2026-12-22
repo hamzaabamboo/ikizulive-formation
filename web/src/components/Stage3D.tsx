@@ -30,7 +30,7 @@ import {
   computePresetTween as computePresetTweenFor,
   type CameraTween,
 } from "../lib/cameraPresets";
-import { CameraToolbar, type CameraPreset } from "./CameraToolbar";
+import { CameraPresets, OrbitButtons, type CameraPreset } from "./CameraToolbar";
 
 interface Stage3DProps {
   doc: FormationDocument;
@@ -462,21 +462,23 @@ export function Stage3D({
 
   return (
     <section className={`flex min-h-0 flex-col ${className}`}>
-      <CameraToolbar
+      <CameraPresets
         activePreset={activePreset}
         focusMemberId={focusMemberId}
         onSelectPreset={handleSelectPreset}
-        onOrbit={orbit}
       />
 
-      <div
-        ref={containerRef}
-        tabIndex={0}
-        role="group"
-        aria-label="3D stage. Arrow keys orbit, plus and minus zoom."
-        onKeyDown={handleOrbitKey}
-        className="relative min-h-0 flex-1 touch-none cursor-grab overflow-hidden rounded-lg border border-line bg-ink -outline-offset-2 active:cursor-grabbing"
-      />
+      <div className="relative min-h-0 flex-1">
+        <div
+          ref={containerRef}
+          tabIndex={0}
+          role="group"
+          aria-label="3D stage. Arrow keys orbit, plus and minus zoom."
+          onKeyDown={handleOrbitKey}
+          className="relative h-full touch-none cursor-grab overflow-hidden rounded-lg border border-line bg-ink -outline-offset-2 active:cursor-grabbing"
+        />
+        <OrbitButtons onOrbit={orbit} />
+      </div>
     </section>
   );
 }
