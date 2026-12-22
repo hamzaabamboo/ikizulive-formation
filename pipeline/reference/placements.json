@@ -1,0 +1,8 @@
+{
+  "yJIvL8rxA_I": [
+    {"member": "midori", "frames": [0, 516], "like": "akira", "mirror": true, "fade": 26},
+    {"member": "noriko", "frames": [0, 122], "like": "polka", "mirror": true, "fade": 24},
+    {"member": "miracle", "frames": [0, 506], "like": "akira", "fade": 36, "path": [[0, 0.03, 4.3], [505, -0.05, 4.4]]},
+    {"member": "yukuri", "frames": [0, 106], "like": "shion", "pose_frame": 400, "turn": true, "fade": 24, "path": [[0, 0.03, 3.7], [105, 0.0, 3.7]]}
+  ]
+}

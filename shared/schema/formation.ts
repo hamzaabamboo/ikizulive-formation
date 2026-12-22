@@ -19,6 +19,16 @@ export interface VideoMetadata {
   frame_count: number;
   sample_stride: number;
   trim?: [number, number];
+  camera?: VideoCamera;
+}
+
+export interface VideoCamera {
+  x: number;
+  distance: number;
+  height: number;
+  pitch: number;
+  yaw: number;
+  focal_px: number;
 }
 
 export interface HomographyCalibration {

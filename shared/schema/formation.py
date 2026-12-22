@@ -24,6 +24,15 @@ ConflictKind = Literal[
 ConflictSeverity = Literal["low", "medium", "high"]
 
 
+class VideoCamera(BaseModel):
+    x: float
+    distance: float
+    height: float
+    pitch: float
+    yaw: float
+    focal_px: float
+
+
 class VideoMetadata(BaseModel):
     title: str
     source_url: str | None = None
@@ -35,6 +44,7 @@ class VideoMetadata(BaseModel):
     frame_count: int
     sample_stride: int = 1
     trim: tuple[float, float] | None = None
+    camera: VideoCamera | None = None
 
 
 class HomographyCalibration(BaseModel):
