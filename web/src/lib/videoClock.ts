@@ -195,6 +195,10 @@ export async function createYouTubeClock({
   });
   await ready;
   const p = player as unknown as YTPlayer;
+  let destroyed = false;
+  const send = (command: () => void) => {
+    if (!destroyed) command();
+  };
   handlers.onDuration(p.getDuration());
 
   const seekPending = (raw: number) => {
@@ -238,13 +242,13 @@ export async function createYouTubeClock({
     duration: () => p.getDuration(),
     play: () => {
       wantPaused = false;
-      p.playVideo();
+      send(() => p.playVideo());
     },
     pause: () => {
       wantPaused = true;
       accrueDrift();
       advancing = false;
-      p.pauseVideo();
+      send(() => p.pauseVideo());
     },
     seek: (t) => {
       superseded = seekPending(p.getCurrentTime()) ? [...superseded, seekTarget as number] : [];
@@ -255,18 +259,19 @@ export async function createYouTubeClock({
       rawValue = t;
       rawWall = performance.now();
       seekWall = rawWall;
-      p.seekTo(t, true);
+      send(() => p.seekTo(t, true));
     },
     stalled,
     setRate: (next) => {
       accrueDrift();
       rate = next;
-      p.setPlaybackRate(next);
+      send(() => p.setPlaybackRate(next));
     },
-    setVolume: (volume) => p.setVolume(Math.round(volume * 100)),
-    setMuted: (muted) => (muted ? p.mute() : p.unMute()),
+    setVolume: (volume) => send(() => p.setVolume(Math.round(volume * 100))),
+    setMuted: (muted) => send(() => (muted ? p.mute() : p.unMute())),
     destroy: () => {
-      p.destroy();
+      send(() => p.destroy());
+      destroyed = true;
     },
   };
 }
