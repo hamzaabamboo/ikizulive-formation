@@ -15,6 +15,7 @@ import { useMetronome } from "./useMetronome";
 const VOLUME_STORAGE_KEY = "ikizulive:volume";
 const MUTED_STORAGE_KEY = "ikizulive:muted";
 const DEFAULT_VOLUME = 0.35;
+const HIDDEN_CHECK_MS = 250;
 
 function readInitialVolume(): number {
   try {
@@ -91,6 +92,10 @@ export function usePlayback({ audio, docDuration, trim, locked = false }: Playba
   }, [clock, playbackRate]);
 
   useEffect(() => {
+    if (clock?.kind === "file" && clock.now() < range.start) clock.seek(range.start);
+  }, [clock, range.start]);
+
+  useEffect(() => {
     try {
       localStorage.setItem(VOLUME_STORAGE_KEY, String(volume));
       localStorage.setItem(MUTED_STORAGE_KEY, String(muted));
@@ -105,8 +110,7 @@ export function usePlayback({ audio, docDuration, trim, locked = false }: Playba
       setStalled(false);
       return;
     }
-    let rafId = 0;
-    const tick = () => {
+    const follow = () => {
       const activeLoop = isPlaying ? loopRangeRef.current : null;
       const t = clock.now();
       if (clock.frameTime) setPresentedTime(clock.frameTime());
@@ -121,10 +125,20 @@ export function usePlayback({ audio, docDuration, trim, locked = false }: Playba
         }
       }
       setStalled(clock.stalled());
+    };
+    let rafId = 0;
+    const tick = () => {
+      follow();
       rafId = requestAnimationFrame(tick);
     };
     rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
+    const whileHidden = setInterval(() => {
+      if (document.hidden) follow();
+    }, HIDDEN_CHECK_MS);
+    return () => {
+      cancelAnimationFrame(rafId);
+      clearInterval(whileHidden);
+    };
   }, [clock, isPlaying, range]);
 
   useEffect(() => {
@@ -231,7 +245,7 @@ export function usePlayback({ audio, docDuration, trim, locked = false }: Playba
       return;
     }
     setLoopMode("bar");
-    setLoopRange(clipToRange(range, getEightCountRange(audio, currentTime, duration)));
+    setLoopRange(clipToRange(range, getEightCountRange(audio, currentTime, duration, range)));
   }, [audio, currentTime, duration, loopMode, range]);
 
   const toggleLoopSection = useCallback(() => {
@@ -251,8 +265,8 @@ export function usePlayback({ audio, docDuration, trim, locked = false }: Playba
       const base =
         loopMode === "bar" && loopRange
           ? loopRange
-          : getEightCountRange(audio, currentTime, duration);
-      const nextRange = clipToRange(range, shiftEightCountRange(audio, base, deltaBars, duration));
+          : getEightCountRange(audio, currentTime, duration, range);
+      const nextRange = clipToRange(range, shiftEightCountRange(audio, base, deltaBars, duration, range));
       if (loopMode === "bar") setLoopRange(nextRange);
       seek(nextRange.start);
     },

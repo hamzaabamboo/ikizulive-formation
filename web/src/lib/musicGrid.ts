@@ -276,12 +276,21 @@ export function getMusicGridState(
   };
 }
 
+const EDGE_SEC = 0.05;
+
+function barsWithin(bars: EightCountBar[], range: LoopRange | undefined): EightCountBar[] {
+  if (!range) return bars;
+  const whole = bars.filter((b) => b.start >= range.start - EDGE_SEC && b.end <= range.end + EDGE_SEC);
+  return whole.length > 0 ? whole : bars;
+}
+
 export function getEightCountRange(
   audio: AudioGrid,
   t: number,
   duration: number,
+  range?: LoopRange,
 ): LoopRange {
-  const bars = getEightCountBars(audio, duration);
+  const bars = barsWithin(getEightCountBars(audio, duration), range);
   const barIdx = findBarIndexAtTime(bars, t);
   const bar = bars[barIdx];
   if (!bar) {
@@ -298,8 +307,9 @@ export function shiftEightCountRange(
   currentRange: LoopRange,
   deltaBars: number,
   duration: number,
+  range?: LoopRange,
 ): LoopRange {
-  const bars = getEightCountBars(audio, duration);
+  const bars = barsWithin(getEightCountBars(audio, duration), range);
   if (bars.length === 0) return currentRange;
 
   const midT = (currentRange.start + currentRange.end) * 0.5;

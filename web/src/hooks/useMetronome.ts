@@ -14,6 +14,9 @@ export function useMetronome({ audio, duration, active, volume, position }: Metr
   const [enabled, setEnabled] = useState(false);
   const engineRef = useRef<MetronomeEngine | null>(null);
   engineRef.current ??= new MetronomeEngine();
+  const volumeRef = useRef(volume);
+  volumeRef.current = volume;
+  const audible = volume > 0.001;
   const clicks = useMemo(() => buildClicks(audio, duration), [audio, duration]);
 
   useEffect(() => {
@@ -23,10 +26,10 @@ export function useMetronome({ audio, duration, active, volume, position }: Metr
 
   useEffect(() => {
     const engine = engineRef.current;
-    if (!engine || !enabled || !active || volume <= 0.001) return;
-    engine.start(clicks, volume, position);
+    if (!engine || !enabled || !active || !audible) return;
+    engine.start(clicks, () => volumeRef.current, position);
     return () => engine.stop();
-  }, [active, clicks, enabled, position, volume]);
+  }, [active, audible, clicks, enabled, position]);
 
   const prime = useCallback(() => {
     engineRef.current?.prime();

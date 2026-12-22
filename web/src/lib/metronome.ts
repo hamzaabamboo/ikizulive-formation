@@ -78,9 +78,9 @@ export class MetronomeEngine {
     return this.ctx;
   }
 
-  public start(clicks: Click[], volume: number, position: () => MediaPosition): void {
+  public start(clicks: Click[], volume: () => number, position: () => MediaPosition): void {
     this.stop();
-    const run = () => this.tick(clicks, volume, position());
+    const run = () => this.tick(clicks, volume(), position());
     run();
     this.timer = setInterval(run, TICK_MS);
   }

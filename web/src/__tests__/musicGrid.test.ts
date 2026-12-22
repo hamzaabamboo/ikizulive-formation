@@ -47,6 +47,22 @@ describe("musicGrid", () => {
     expect(rBack.start).toBeCloseTo(0);
   });
 
+  it("only loops whole bars inside the played part", () => {
+    const doc = createDemoFormationDocument();
+    const dur = doc.video.duration_sec;
+    const range = { start: 2.9, end: 14 };
+
+    const first = getEightCountRange(doc.audio, 2.95, dur, range);
+    expect(first.start).toBeCloseTo(3);
+    expect(first.end).toBeCloseTo(6);
+    expect(shiftEightCountRange(doc.audio, first, -1, dur, range)).toEqual(first);
+
+    const last = getEightCountRange(doc.audio, 13.5, dur, range);
+    expect(last.start).toBeCloseTo(9);
+    expect(last.end).toBeCloseTo(12);
+    expect(shiftEightCountRange(doc.audio, last, 1, dur, range)).toEqual(last);
+  });
+
   it("maps section labels to distinct styles", () => {
     expect(getSegmentStyle("pre-chorus").accent).not.toBe(
       getSegmentStyle("chorus").accent,

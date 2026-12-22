@@ -114,8 +114,11 @@ export function Stage3D({
       const camera = cameraRef.current;
       const controls = controlsRef.current;
       if (!camera || !controls) return;
+      const usable = preset === "video" && !latestFrameDataRef.current.doc.video.camera ? "iso" : preset;
+      setActivePreset(usable);
+      presetLockedRef.current = usable;
       const aspect = viewSize.x / viewSize.y;
-      const tween = computePresetTween(preset, aspect);
+      const tween = computePresetTween(usable, aspect);
       lensRef.current = tween.lens;
       applyLens(camera, controls, tween.lens, aspect);
       cameraTweenRef.current = tween.lens ? null : tween;
@@ -124,15 +127,6 @@ export function Stage3D({
       controls.target.copy(tween.target);
     },
     [computePresetTween],
-  );
-
-  const handleSelectPreset = useCallback(
-    (preset: CameraPreset) => {
-      setActivePreset(preset);
-      presetLockedRef.current = preset;
-      frame(preset);
-    },
-    [frame],
   );
 
   const orbit = useCallback((move: OrbitMove) => {
@@ -196,11 +190,21 @@ export function Stage3D({
     controls.maxPolarAngle = Math.PI * 0.485;
     controls.update();
 
+    let handling = false;
     const onControlStart = () => {
+      handling = true;
+    };
+    const onControlEnd = () => {
+      handling = false;
+    };
+    const onControlChange = () => {
+      if (!handling) return;
       cameraTweenRef.current = null;
       presetLockedRef.current = null;
     };
     controls.addEventListener("start", onControlStart);
+    controls.addEventListener("end", onControlEnd);
+    controls.addEventListener("change", onControlChange);
 
     const keyLight = addStageLights(scene);
 
@@ -288,6 +292,8 @@ export function Stage3D({
       cancelAnimationFrame(rafId);
       ro.disconnect();
       controls.removeEventListener("start", onControlStart);
+      controls.removeEventListener("end", onControlEnd);
+      controls.removeEventListener("change", onControlChange);
       detachPicking();
       controls.dispose();
 
@@ -324,8 +330,8 @@ export function Stage3D({
   }, [computePresetTween, frame]);
 
   useEffect(() => {
-    const locked = presetLockedRef.current;
-    if (locked && REFIT_PRESETS.includes(locked)) frame(locked);
+    const current = presetLockedRef.current ?? (lensRef.current ? "video" : null);
+    if (current && REFIT_PRESETS.includes(current)) frame(current);
   }, [doc.frames, frame, mirror]);
 
   useEffect(() => {
@@ -460,7 +466,7 @@ export function Stage3D({
         activePreset={activePreset}
         focusMemberId={focusMemberId}
         hasVideoCamera={doc.video.camera !== undefined}
-        onSelectPreset={handleSelectPreset}
+        onSelectPreset={frame}
       />
 
       <div className="relative min-h-0 flex-1">
