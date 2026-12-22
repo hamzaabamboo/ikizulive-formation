@@ -85,12 +85,12 @@ export function TransportBar({
   const hasSegments = (audio.segments?.length ?? 0) > 0;
 
   return (
-    <section className="flex flex-col gap-3">
+    <section className="viewer-transport flex min-w-0 flex-col gap-3">
       {loading ? (
         <div
           role="status"
           aria-label="Loading timeline"
-          className="h-[75px] w-full rounded-md border border-line bg-surface max-sm:h-[99px] pointer-coarse:h-[99px]"
+          className="min-h-[75px] w-full rounded-md border border-line bg-surface max-sm:min-h-[99px] pointer-coarse:min-h-[99px] shell:flex-1"
         />
       ) : (
         <MusicTimeline

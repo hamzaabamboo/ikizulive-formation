@@ -160,9 +160,9 @@ export function App() {
         </div>
       )}
 
-      <main className="grid grid-cols-1 gap-3 p-3 shell:min-h-0 shell:flex-1 shell:content-start shell:grid-cols-[minmax(0,1fr)_clamp(18rem,30vw,30rem)] shell:grid-rows-[minmax(0,max-content)] shell:gap-4 shell:p-4">
-        <div className="flex flex-col gap-3 shell:min-h-0">
-          <div className="shell:aspect-video shell:min-h-0 shell:[container-type:size]">
+      <main className="p-3 shell:min-h-0 shell:flex-1 shell:p-4 shell:[container-type:size]">
+        <div className="viewer-grid">
+          <div className="viewer-video">
             <VideoStage
               source={source.videoSource}
               loading={source.loading}
@@ -211,81 +211,81 @@ export function App() {
             onToggleMute={playback.toggleMute}
             onToggleMirror={() => setMirror((v) => !v)}
           />
-        </div>
 
-        <SidePanel
-          onTabChange={setPanelTab}
-          render={(tab, active) =>
-            tab === "formation" ? (
-              <StageRadar
-                doc={doc}
-                stageBounds={stageBounds}
-                dancers={dancers}
-                trailsByTrack={trailsByTrack}
-                memberById={memberById}
-                focusMemberId={focusMemberId}
-                selectedTrackId={selectedTrackId}
-                mirror={mirror}
+          <SidePanel
+            onTabChange={setPanelTab}
+            render={(tab, active) =>
+              tab === "formation" ? (
+                <StageRadar
+                  doc={doc}
+                  stageBounds={stageBounds}
+                  dancers={dancers}
+                  trailsByTrack={trailsByTrack}
+                  memberById={memberById}
+                  focusMemberId={focusMemberId}
+                  selectedTrackId={selectedTrackId}
+                  mirror={mirror}
+                  loading={source.loading}
+                  onSelectTrack={setSelectedTrackId}
+                  className="h-full"
+                />
+              ) : tab === "3d" ? (
+                <Stage3D
+                  doc={doc}
+                  stageBounds={stageBounds}
+                  dancers={dancers}
+                  timeSec={poseTime}
+                  trailsByTrack={trailsByTrack}
+                  memberById={memberById}
+                  focusMemberId={focusMemberId}
+                  selectedTrackId={selectedTrackId}
+                  mirror={mirror}
+                  active={active}
+                  onSelectTrack={setSelectedTrackId}
+                  className="h-full"
+                />
+              ) : (
+                <MemberFollowPanel
+                  member={memberById.get(focusMemberId ?? "") ?? null}
+                  hasFootage={camPath !== null}
+                  follow={follow}
+                  onToggleFollow={() => setFollow((v) => !v)}
+                >
+                  {active && (
+                    <StageRadar
+                      doc={doc}
+                      stageBounds={stageBounds}
+                      dancers={dancers}
+                      trailsByTrack={trailsByTrack}
+                      memberById={memberById}
+                      focusMemberId={focusMemberId}
+                      selectedTrackId={selectedTrackId}
+                      mirror={mirror}
+                      loading={source.loading}
+                      onSelectTrack={setSelectedTrackId}
+                      className="h-full"
+                    />
+                  )}
+                </MemberFollowPanel>
+              )
+            }
+            members={
+              <FocusChips roster={roster} focusMemberId={focusMemberId} onToggleFocusMember={toggleFocus} />
+            }
+            footer={
+              <TrackAssignBar
                 loading={source.loading}
-                onSelectTrack={setSelectedTrackId}
-                className="h-full"
-              />
-            ) : tab === "3d" ? (
-              <Stage3D
                 doc={doc}
-                stageBounds={stageBounds}
-                dancers={dancers}
-                timeSec={poseTime}
-                trailsByTrack={trailsByTrack}
-                memberById={memberById}
-                focusMemberId={focusMemberId}
+                roster={roster}
+                trackIds={trackIds}
+                activeTrackIds={dancers.map((d) => d.track_id)}
                 selectedTrackId={selectedTrackId}
-                mirror={mirror}
-                active={active}
                 onSelectTrack={setSelectedTrackId}
-                className="h-full"
+                onAssignMember={source.assignTrack}
               />
-            ) : (
-              <MemberFollowPanel
-                member={memberById.get(focusMemberId ?? "") ?? null}
-                hasFootage={camPath !== null}
-                follow={follow}
-                onToggleFollow={() => setFollow((v) => !v)}
-              >
-                {active && (
-                  <StageRadar
-                    doc={doc}
-                    stageBounds={stageBounds}
-                    dancers={dancers}
-                    trailsByTrack={trailsByTrack}
-                    memberById={memberById}
-                    focusMemberId={focusMemberId}
-                    selectedTrackId={selectedTrackId}
-                    mirror={mirror}
-                    loading={source.loading}
-                    onSelectTrack={setSelectedTrackId}
-                    className="h-full"
-                  />
-                )}
-              </MemberFollowPanel>
-            )
-          }
-          members={
-            <FocusChips roster={roster} focusMemberId={focusMemberId} onToggleFocusMember={toggleFocus} />
-          }
-          footer={
-            <TrackAssignBar
-              loading={source.loading}
-              doc={doc}
-              roster={roster}
-              trackIds={trackIds}
-              activeTrackIds={dancers.map((d) => d.track_id)}
-              selectedTrackId={selectedTrackId}
-              onSelectTrack={setSelectedTrackId}
-              onAssignMember={source.assignTrack}
-            />
-          }
-        />
+            }
+          />
+        </div>
       </main>
     </div>
   );

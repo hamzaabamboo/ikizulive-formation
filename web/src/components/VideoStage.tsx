@@ -213,7 +213,7 @@ export function VideoStage({
   return (
     <div
       ref={boxRef}
-      className="@container relative mx-auto video-box aspect-video flex-none overflow-hidden rounded-lg bg-black shell:w-[min(100%,calc(100cqh*16/9))]"
+      className="@container relative mx-auto video-box aspect-video flex-none overflow-hidden rounded-lg bg-black shell:w-[min(100%,calc(100cqh*16/9))] shell:rounded-none"
     >
       <div ref={zoomRef} className="absolute inset-0 origin-top-left will-change-transform">
         <div

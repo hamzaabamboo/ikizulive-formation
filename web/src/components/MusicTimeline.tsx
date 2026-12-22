@@ -22,6 +22,7 @@ interface MusicTimelineProps {
 }
 
 const LABEL_PAD_PX = 16;
+const BAR_TICK_PX = 13;
 
 function labelFits(label: string, widthPx: number): boolean {
   let textPx = 0;
@@ -116,7 +117,7 @@ export function MusicTimeline({
       for (const bt of barTicks) {
         const x = Math.round(timeToX(bt)) + 0.5;
         ctx.beginPath();
-        ctx.moveTo(x, h * 0.7);
+        ctx.moveTo(x, h - BAR_TICK_PX);
         ctx.lineTo(x, h);
         ctx.stroke();
       }
@@ -183,7 +184,7 @@ export function MusicTimeline({
   const playheadPct = Math.max(0, Math.min(100, (currentTime / safeDuration) * 100));
 
   return (
-    <div ref={containerRef} className="relative w-full overflow-hidden rounded-md border border-line bg-surface">
+    <div ref={containerRef} className="relative flex w-full flex-col overflow-hidden rounded-md border border-line bg-surface shell:flex-1">
       {segments.length > 0 && (
         <div
           ref={stripRef}
@@ -192,7 +193,7 @@ export function MusicTimeline({
           className={
             flowStrip
               ? "no-scrollbar flex w-full gap-1 overflow-x-auto border-b border-ink p-1"
-              : "relative flex h-7 w-full border-b border-ink"
+              : "relative flex h-7 w-full shrink-0 border-b border-ink"
           }
         >
           {segments.map((seg, idx) => {
@@ -220,7 +221,7 @@ export function MusicTimeline({
           })}
         </div>
       )}
-      <div className="relative">
+      <div className="relative h-11 shell:h-auto shell:min-h-11 shell:flex-1">
         <canvas
           ref={canvasRef}
           role="slider"
@@ -234,7 +235,7 @@ export function MusicTimeline({
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
-          className="block h-11 w-full cursor-pointer touch-none -outline-offset-2"
+          className="absolute inset-0 h-full w-full cursor-pointer touch-none -outline-offset-2"
         />
         <div
           className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-accent"

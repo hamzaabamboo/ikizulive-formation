@@ -42,7 +42,7 @@ export function SidePanel({ render, members, footer, onTabChange }: SidePanelPro
   };
 
   return (
-    <div className="flex min-h-0 flex-col gap-3 shell:overflow-y-auto shell:[contain:size]">
+    <div className="viewer-side flex min-h-0 flex-col gap-3 shell:overflow-y-auto shell:[contain:size]">
       <div role="tablist" aria-label="Stage views" className="flex gap-1 border-b border-line">
         {TABS.map(({ id, label }, index) => (
           <button
