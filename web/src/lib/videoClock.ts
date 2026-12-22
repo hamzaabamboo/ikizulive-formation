@@ -49,6 +49,8 @@ interface YTPlayer {
   unMute: () => void;
   destroy: () => void;
   unloadModule?: (module: string) => void;
+  loadVideoById: (video: { videoId: string; startSeconds: number }) => void;
+  cueVideoById: (video: { videoId: string; startSeconds: number }) => void;
 }
 
 interface YTPlayerOptions {
@@ -74,6 +76,8 @@ declare global {
   }
 }
 
+const YT_STATE_UNSTARTED = -1;
+const YT_STATE_CUED = 5;
 const YT_STATE_ENDED = 0;
 const YT_STATE_PLAYING = 1;
 const YT_STATE_BUFFERING = 3;
@@ -81,6 +85,9 @@ const YT_MAX_EXTRAPOLATE_SEC = 0.3;
 const YT_SEEK_SETTLED_SEC = 0.5;
 const YT_SEEK_TIMEOUT_MS = 1000;
 const YT_LOADED_SLACK_SEC = 0.05;
+const YT_DROPPED_OUT = 5;
+const YT_MAX_REVIVALS = 3;
+const YT_STEADY_MS = 15000;
 
 let apiPromise: Promise<YTNamespace> | null = null;
 
@@ -129,8 +136,10 @@ export async function createYouTubeClock({
   let player: YTPlayer | null = null;
   let rawValue = startSeconds;
   let rawWall = performance.now();
-  let ytState = -1;
+  let ytState = YT_STATE_UNSTARTED;
   let shown = false;
+  let revivals = 0;
+  let revivedAt = 0;
   let advancing = false;
   let rate = 1;
   let wantPaused = true;
@@ -145,6 +154,25 @@ export async function createYouTubeClock({
     const wall = performance.now();
     if (advancing) drift += ((wall - driftWall) / 1000) * rate;
     driftWall = wall;
+  };
+
+  const revive = (): boolean => {
+    if (!player || !shown) return false;
+    const wall = performance.now();
+    if (wall - revivedAt > YT_STEADY_MS) revivals = 0;
+    if (++revivals > YT_MAX_REVIVALS) return false;
+    revivedAt = wall;
+    advancing = false;
+    seekTarget = seekTarget ?? rawValue;
+    seekWall = wall;
+    seekFrom = 0;
+    drift = 0;
+    superseded = [];
+    const video = { videoId, startSeconds: seekTarget };
+    if (wantPaused) player.cueVideoById(video);
+    else player.loadVideoById(video);
+    player.setPlaybackRate(rate);
+    return true;
   };
 
   const ready = new Promise<void>((resolve, reject) => {
@@ -183,6 +211,7 @@ export async function createYouTubeClock({
           handlers.onPlayingChange(data === YT_STATE_PLAYING || data === YT_STATE_BUFFERING);
         },
         onError: ({ data }) => {
+          if (data === YT_DROPPED_OUT && revive()) return;
           advancing = false;
           wantPaused = true;
           seekTarget = null;
@@ -212,7 +241,8 @@ export async function createYouTubeClock({
       offTarget <= YT_SEEK_SETTLED_SEC &&
       offTarget <= Math.abs(raw - (seekFrom + drift)) &&
       superseded.every((stale) => offTarget < Math.abs(raw - (stale + drift)));
-    if (!reached && (elapsed <= YT_SEEK_TIMEOUT_MS || ytState === YT_STATE_BUFFERING)) return true;
+    const loading = [YT_STATE_BUFFERING, YT_STATE_UNSTARTED, YT_STATE_CUED].includes(ytState);
+    if (!reached && (elapsed <= YT_SEEK_TIMEOUT_MS || loading)) return true;
     seekTarget = null;
     superseded = [];
     rawWall = performance.now();

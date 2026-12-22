@@ -1,19 +1,20 @@
 import * as THREE from "three";
 import type { DancerObservation, FormationDocument, Member } from "@shared/schema/formation.ts";
 import { resolveMemberId, type StageBounds, type TrailSample } from "./formationLookup";
+import { BONE } from "./figure/body";
 import {
-  disposeMannequinMaterials,
-  updateMannequinRig,
-  createMannequinRig,
-  type MannequinGeometries,
-  type MannequinRig,
-} from "./mannequin3d";
-import { H36M } from "./pose3d";
+  createFigureRig,
+  disposeFigureRig,
+  updateFigureRig,
+  type FigureLibrary,
+  type FigureRig,
+} from "./figure/rig";
+import { viewSize } from "./figure/toon";
 import { buildPresentedSkeleton3D } from "./blendPose";
 import { font, token, withAlpha } from "./theme";
 
 export interface SharedRigGeometries {
-  mannequin: MannequinGeometries;
+  characters: FigureLibrary;
   shadow: THREE.CircleGeometry;
   ring: THREE.RingGeometry;
   dropLine: THREE.BufferGeometry;
@@ -24,7 +25,7 @@ export const MAX_TRAIL_POINTS = 120;
 export interface DancerRig {
   trackId: number;
   root: THREE.Group;
-  mannequin: MannequinRig;
+  figure: FigureRig;
   shadowMesh: THREE.Mesh;
   shadowMaterial: THREE.MeshBasicMaterial;
   ringMesh: THREE.Mesh;
@@ -36,49 +37,68 @@ export interface DancerRig {
   labelTexture: THREE.CanvasTexture;
   labelCanvas: HTMLCanvasElement;
   lastLabelKey: string;
+  labelText: LabelText | null;
   trailLine: THREE.Line;
   trailGeo: THREE.BufferGeometry;
   trailPositions: Float32Array;
   trailMaterial: THREE.LineBasicMaterial;
 }
 
-function redrawLabelCanvas(
-  canvas: HTMLCanvasElement,
-  text: string,
-  color: string,
-  isSelected: boolean,
-  isFocused: boolean,
-): void {
+const LABEL = { width: 320, height: 88, pill: 58, font: 38, perPx: 3.2, fullFigurePx: 120 };
+
+export interface LabelText {
+  short: string;
+  full: string;
+  color: string;
+  selected: boolean;
+  focused: boolean;
+}
+
+function drawLabel(canvas: HTMLCanvasElement, text: string, { color, selected, focused }: LabelText): void {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
-
-  const w = canvas.width;
-  const h = canvas.height;
-  ctx.clearRect(0, 0, w, h);
-
-  ctx.font = font(700, 28);
-  const textW = ctx.measureText(text).width;
-  const pillW = Math.min(w - 12, Math.max(108, textW + 44));
-  const pillH = 60;
-  const x = (w - pillW) / 2;
-  const y = (h - pillH) / 2;
-
+  ctx.clearRect(0, 0, LABEL.width, LABEL.height);
+  ctx.font = font(700, LABEL.font);
+  const pillW = Math.min(LABEL.width - 12, Math.max(LABEL.pill, ctx.measureText(text).width + 32));
+  const x = (LABEL.width - pillW) / 2;
+  const y = LABEL.height - LABEL.pill - 6;
   ctx.fillStyle = withAlpha(token("--color-ink"), 0.86);
-  ctx.strokeStyle = isSelected ? token("--color-fg") : color;
-  ctx.lineWidth = isSelected ? 5 : isFocused ? 4 : 0;
   ctx.beginPath();
-  ctx.roundRect(x, y, pillW, pillH, 16);
+  ctx.roundRect(x, y, pillW, LABEL.pill, LABEL.pill / 2);
   ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = isSelected ? token("--color-fg") : color;
+  if (selected || focused) {
+    ctx.strokeStyle = selected ? token("--color-fg") : color;
+    ctx.lineWidth = 5;
+    ctx.stroke();
+  }
+  ctx.fillStyle = selected ? token("--color-fg") : color;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(text, w / 2, h / 2 + 1);
+  ctx.fillText(text, LABEL.width / 2, y + LABEL.pill / 2 + 2);
+}
+
+const HEAD = new THREE.Vector3();
+
+export function syncLabel(rig: DancerRig, camera: THREE.PerspectiveCamera): void {
+  const { labelText, labelSprite } = rig;
+  if (!labelText || !labelSprite.visible) return;
+  const tan = 1 / camera.projectionMatrix.elements[5];
+  const distance = labelSprite.getWorldPosition(HEAD).distanceTo(camera.position);
+  const figurePx = (1.6 * viewSize.y) / (2 * tan * distance);
+  const full = labelText.selected || labelText.focused || figurePx >= LABEL.fullFigurePx;
+  const text = full ? labelText.full : labelText.short;
+  const key = `${text}|${labelText.color}|${labelText.selected}|${labelText.focused}`;
+  if (rig.lastLabelKey !== key) {
+    drawLabel(rig.labelCanvas, text, labelText);
+    rig.labelTexture.needsUpdate = true;
+    rig.lastLabelKey = key;
+  }
+  const unit = (2 * tan) / viewSize.y / LABEL.perPx;
+  labelSprite.scale.set(LABEL.width * unit, LABEL.height * unit, 1);
 }
 
 export function disposeRig(rig: DancerRig): void {
-  disposeMannequinMaterials(rig.mannequin.materials);
+  disposeFigureRig(rig.figure);
   rig.shadowMaterial.dispose();
   rig.ringMaterial.dispose();
   rig.dropLineMaterial.dispose();
@@ -95,8 +115,8 @@ export function createDancerRig(
   trailsGroup: THREE.Group,
 ): DancerRig {
   const root = new THREE.Group();
-  const mannequin = createMannequinRig(geos.mannequin, trackId);
-  root.add(mannequin.figureGroup);
+  const figure = createFigureRig(geos.characters, trackId);
+  root.add(figure.group);
 
   const shadowMaterial = new THREE.MeshBasicMaterial({
     color: "#000000",
@@ -130,19 +150,21 @@ export function createDancerRig(
   root.add(dropLine);
 
   const labelCanvas = document.createElement("canvas");
-  labelCanvas.width = 320;
-  labelCanvas.height = 88;
+  labelCanvas.width = LABEL.width;
+  labelCanvas.height = LABEL.height;
   const labelTexture = new THREE.CanvasTexture(labelCanvas);
   labelTexture.colorSpace = THREE.SRGBColorSpace;
   const labelMaterial = new THREE.SpriteMaterial({
     map: labelTexture,
     transparent: true,
     depthTest: false,
+    sizeAttenuation: false,
+    toneMapped: false,
   });
   const labelSprite = new THREE.Sprite(labelMaterial);
-  labelSprite.scale.set(0.95, 0.26, 1);
+  labelSprite.center.set(0.5, 0);
   labelSprite.renderOrder = 10;
-  mannequin.figureGroup.add(labelSprite);
+  root.add(labelSprite);
 
   const trailPositions = new Float32Array(MAX_TRAIL_POINTS * 3);
   const trailGeo = new THREE.BufferGeometry();
@@ -165,7 +187,7 @@ export function createDancerRig(
   const rig: DancerRig = {
     trackId,
     root,
-    mannequin,
+    figure,
     shadowMesh,
     shadowMaterial,
     ringMesh,
@@ -177,6 +199,7 @@ export function createDancerRig(
     labelTexture,
     labelCanvas,
     lastLabelKey: "",
+    labelText: null,
     trailLine,
     trailGeo,
     trailPositions,
@@ -197,7 +220,9 @@ export interface DancerRigUpdate {
   trail: TrailSample[] | undefined;
 }
 
-export function updateDancerRig(rig: DancerRig, input: DancerRigUpdate): void {
+const ORIGIN = new THREE.Vector3();
+
+export function updateDancerRig(rig: DancerRig, geos: SharedRigGeometries, input: DancerRigUpdate): void {
   const { dancer, doc, poseTime, memberById, focusMemberId, selectedTrackId, mirror, stageBounds, trail } = input;
 
   const memberId = resolveMemberId(dancer, doc.track_member_map);
@@ -213,27 +238,29 @@ export function updateDancerRig(rig: DancerRig, input: DancerRigUpdate): void {
   const isAirborne = dancer.is_airborne ?? jumpZ > 0.04;
 
   rig.root.position.set(stageX, 0, stageDepthZ);
-  const skeleton = buildPresentedSkeleton3D(doc, dancer, poseTime, mirror);
-  const left = skeleton.joints[H36M.L_ANKLE];
-  const right = skeleton.joints[H36M.R_ANKLE];
-  const planted = left[1] < right[1] ? left : right;
-  const lift = Math.abs(left[1] - right[1]);
-  const weight = Math.min(1, Math.max(0, (lift - 0.032) / 0.04));
-  const support = (axis: 0 | 2) =>
+  const skeleton = buildPresentedSkeleton3D(doc, dancer, poseTime, false);
+  updateFigureRig(rig.figure, geos.characters, skeleton, {
+    memberId,
+    color: colorHex,
+    time: poseTime,
+    origin: ORIGIN.set(dancer.x, jumpZ, stageDepthZ),
+    mirror,
+    focused: isFocused || isSelected,
+    dimmed: isDimmed,
+  });
+  const { position, top } = rig.figure.pose;
+  const left = position[BONE.L_FOOT];
+  const right = position[BONE.R_FOOT];
+  const planted = left.y < right.y ? left : right;
+  const weight = Math.min(1, Math.max(0, (Math.abs(left.y - right.y) - 0.032) / 0.04));
+  const support = (axis: "x" | "z") =>
     (1 - weight) * (left[axis] + right[axis]) * 0.5 + weight * planted[axis] * 0.65;
   const anchored = skeleton.fromPose3D && dancer.anchor === "ankles";
-  rig.mannequin.figureGroup.position.set(
-    anchored ? -support(0) : 0,
+  const side = mirror ? -1 : 1;
+  rig.figure.group.position.set(
+    anchored ? -side * support("x") : 0,
     jumpZ,
-    anchored ? -support(2) : 0,
-  );
-  updateMannequinRig(
-    rig.mannequin,
-    skeleton,
-    memberId,
-    colorHex,
-    isFocused,
-    isDimmed,
+    anchored ? -support("z") : 0,
   );
 
   const shadowScale = Math.max(0.16, 0.34 * (1 - jumpZ * 0.65));
@@ -265,33 +292,15 @@ export function updateDancerRig(rig: DancerRig, input: DancerRigUpdate): void {
     rig.dropLine.visible = false;
   }
 
-  const labelText = member
-    ? `${member.number} ${member.short_name}`
-    : `#${dancer.track_id}`;
-  const labelKey = `${labelText}|${colorHex}|${isSelected ? 1 : 0}|${isFocused ? 1 : 0}`;
-  if (rig.lastLabelKey !== labelKey) {
-    redrawLabelCanvas(
-      rig.labelCanvas,
-      labelText,
-      colorHex,
-      isSelected,
-      isFocused,
-    );
-    rig.labelTexture.needsUpdate = true;
-    rig.lastLabelKey = labelKey;
-  }
-  const anchorJoint = skeleton.jointVisible[H36M.HEAD_TOP]
-    ? skeleton.headCenter
-    : skeleton.jointVisible[H36M.THORAX]
-      ? skeleton.joints[H36M.THORAX]
-      : skeleton.jointVisible[H36M.PELVIS]
-        ? skeleton.joints[H36M.PELVIS]
-        : ([0, 0.85, 0] as const);
-  rig.labelSprite.position.set(
-    anchorJoint[0],
-    anchorJoint[1] + 0.3,
-    anchorJoint[2],
-  );
+  rig.labelText = {
+    short: member ? String(member.number) : `#${dancer.track_id}`,
+    full: member ? `${member.number} ${member.short_name}` : `#${dancer.track_id}`,
+    color: colorHex,
+    selected: isSelected,
+    focused: isFocused,
+  };
+  rig.labelSprite.position.copy(top).setX(side * top.x).add(rig.figure.group.position);
+  rig.labelSprite.position.y += 0.05;
   rig.labelMaterial.opacity = isDimmed ? 0.25 : 1;
 
   if (trail && trail.length >= 2) {

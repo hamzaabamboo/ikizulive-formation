@@ -10,7 +10,7 @@ Dial: ENERGY 1 / RHYTHM 2 / MOTION 1
 
 - ENERGY 1. The footage is the content, so the chrome stays quiet. Nothing in the UI competes with the video for attention.
 - RHYTHM 2. The player column (video, timeline, transport) and the analysis column (tabs, member chips, tracks) differ in density and shape on purpose. Within each column, controls repeat one grammar.
-- MOTION 1. Only the playhead and the video move on their own. UI motion is limited to 120 ms colour and border transitions on hover, press and selection, the 150 ms mirror flip on the video, and the 3D camera tween. `prefers-reduced-motion: reduce` removes the transitions, snaps the camera tween and turns off orbit damping. No loops, no entrance animation.
+- MOTION 1. Only the playhead and the video move on their own. UI motion is limited to 120 ms colour and border transitions on hover, press and selection, the 150 ms mirror flip on the video, and the 3D camera tween. In 3D, long hair follows the dancer with a light spring; it moves only when the song does. `prefers-reduced-motion: reduce` removes the transitions, snaps the camera tween and turns off orbit damping. No loops, no entrance animation.
 
 ## Focal point and layout
 
@@ -34,10 +34,10 @@ Graphite base, one amber accent, member colours only on members.
 - Text: fg `#ececef`, soft `#b4b4bb`, mute `#8b8b93`. Reason: three steps are enough for title, content and meta; all pass 4.5:1 on ink, surface and raised (mute on raised is 4.80).
 - Control edge `#74747d`. Reason: control boundaries must reach 3:1 (non-text contrast). Measured 4.14 on ink, 3.86 on surface, 3.51 on raised. The unplayed waveform uses the same value (3.86 on surface).
 - Accent amber `#f5c542`, used for the playhead, loop range, anything switched on or picked, the 3D selection ring and the focus ring. Reason: amber on graphite reads as a stage light and is not a member colour. 11.81:1 on ink. Never used for decoration or for primary buttons.
-- Member colours (from the roster data) appear only on member dots, overlay skeletons, radar markers, 3D labels and trails. Reason: they carry identity; spending them on chrome would dilute it.
+- Member colours (from the roster data) appear only on member dots, overlay skeletons, radar markers, 3D labels, trails and the outline around each 3D figure. Reason: they carry identity; spending them on chrome would dilute it.
 - Tokens live once in `web/src/index.css` (`@theme`). Canvas and WebGL code read them through `web/src/lib/theme.ts`, so no hex value is repeated in drawing code. The page background is the `ink` token.
 - Section colours in `musicGrid.ts` are not rendered in the UI; if they are surfaced later they need a decision against the single-accent rule.
-- Mannequin costume colours in `mannequin3d.ts` are character art for the 3D figures, not UI colour. They stay as they are.
+- 3D figures are simple low-poly characters drawn in code (`web/src/lib/figure`, under 1000 points each, no downloads): about six heads tall, flat facets, small plain face, and one hair shape, outfit and signature item per member. A thin outline in the member colour replaces the practice bib. Their hair and outfit colours are character art, not UI colour. Reason: the figure must be told apart at the size of the side panel, and detail smaller than a facet is lost there.
 
 ## Theme: dark only (finding 17)
 
@@ -61,6 +61,8 @@ All controls keep their function; weight differs by role.
 - Songs open where the dancing starts and stop before the announcement at the end (`video.trim`). The timeline, the readout and the section strip cover only that part, so 0:00 is the first moment of the dance. Links to YouTube keep the time of the full video. Reason: title cards and announcements are not rehearsal material.
 - The metronome is scheduled ahead on the audio clock and accents count 1. Bars follow the song, including its short bars, so Loop 8 and section jumps always start on a count 1. Reason: a click fired from a redraw lands about 50 ms late, which dancers hear.
 - The overlay stays hidden until the player shows real footage. Reason: the poster image is a different shot, so skeletons over it look misplaced.
+- 3D views: Video puts the 3D camera where the real camera stood (`video.camera`, fitted per song) and crops to the dancers, so the figures line up with the footage; it is hidden when a file has no camera. Front, Iso and Top frame the part of the stage the song uses. Figures under 120px tall carry their number, larger or picked ones their name. Reason: names overlap at panel size, and the number matches the dot on the map.
+- When the YouTube player drops out mid-song the viewer reloads it at the same second, up to three times, before it shows the message.
 - The readout beside Play has a fixed width, so the controls keep their row when the section name changes. BPM sits on the Metronome button, and in the readout on phones where that button is behind More.
 - Outlines are for state, not for every control. Reason: 37 outlined elements were on screen with a dancer selected, so no outline meant anything.
 - State: switched on or picked is a 1px amber border plus a soft amber fill, never colour alone. Normal settings that are always one of a set (1x speed, camera view) use a neutral `edge` border and `line` fill (`.btn-option`), and Overlay shows its state with the eye icon. Reason: amber marks what differs from plain playback. Tabs use an amber underline. Reason: one grammar for "on", set by `aria-pressed`, `aria-selected` or `aria-current`, defined once in `index.css`.

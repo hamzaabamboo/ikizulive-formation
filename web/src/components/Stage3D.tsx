@@ -11,10 +11,12 @@ import {
   type StageBounds,
   type TrailSample,
 } from "../lib/formationLookup";
-import { createMannequinGeometries, disposeMannequinGeometries } from "../lib/mannequin3d";
+import { FigureLibrary } from "../lib/figure/rig";
+import { viewSize } from "../lib/figure/toon";
 import {
   createDancerRig,
   disposeRig,
+  syncLabel,
   updateDancerRig,
   type DancerRig,
   type SharedRigGeometries,
@@ -25,6 +27,8 @@ import { addStageLights } from "../lib/stageLights";
 import { token } from "../lib/theme";
 import { ORBIT_KEY_MOVES, orbitCamera, type OrbitMove } from "../lib/cameraOrbit";
 import { STAGE_FOV_DEG } from "../lib/cameraFit";
+import { applyLens, type VideoLens } from "../lib/cameraLens";
+import { attachPicking } from "../lib/stagePicking";
 import {
   REFIT_PRESETS,
   computePresetTween as computePresetTweenFor,
@@ -77,6 +81,7 @@ export function Stage3D({
   const rigsRef = useRef<Map<number, DancerRig>>(new Map());
   const cameraTweenRef = useRef<CameraTween | null>(null);
   const presetLockedRef = useRef<CameraPreset | null>("iso");
+  const lensRef = useRef<VideoLens | undefined>(undefined);
 
   const sharedGeosRef = useRef<SharedRigGeometries | null>(null);
 
@@ -104,13 +109,30 @@ export function Stage3D({
     [],
   );
 
+  const frame = useCallback(
+    (preset: CameraPreset) => {
+      const camera = cameraRef.current;
+      const controls = controlsRef.current;
+      if (!camera || !controls) return;
+      const aspect = viewSize.x / viewSize.y;
+      const tween = computePresetTween(preset, aspect);
+      lensRef.current = tween.lens;
+      applyLens(camera, controls, tween.lens, aspect);
+      cameraTweenRef.current = tween.lens ? null : tween;
+      if (!tween.lens) return;
+      camera.position.copy(tween.pos);
+      controls.target.copy(tween.target);
+    },
+    [computePresetTween],
+  );
+
   const handleSelectPreset = useCallback(
     (preset: CameraPreset) => {
       setActivePreset(preset);
       presetLockedRef.current = preset;
-      cameraTweenRef.current = computePresetTween(preset);
+      frame(preset);
     },
-    [computePresetTween],
+    [frame],
   );
 
   const orbit = useCallback((move: OrbitMove) => {
@@ -152,6 +174,7 @@ export function Stage3D({
     });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(width, height, false);
+    viewSize.set(width, height);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.06;
     renderer.shadowMap.enabled = true;
@@ -196,7 +219,7 @@ export function Stage3D({
     ]);
 
     sharedGeosRef.current = {
-      mannequin: createMannequinGeometries(),
+      characters: new FigureLibrary(),
       shadow: shadowGeo,
       ring: ringGeo,
       dropLine: dropLineGeo,
@@ -211,39 +234,7 @@ export function Stage3D({
     dancersGroupRef.current = dancersGroup;
     trailsGroupRef.current = trailsGroup;
 
-    const raycaster = new THREE.Raycaster();
-    const pointerNdc = new THREE.Vector2();
-    let downX = 0;
-    let downY = 0;
-
-    const onPointerDown = (e: PointerEvent) => {
-      downX = e.clientX;
-      downY = e.clientY;
-    };
-
-    const onPointerUp = (e: PointerEvent) => {
-      if (Math.hypot(e.clientX - downX, e.clientY - downY) > 5) return;
-      const domRect = renderer.domElement.getBoundingClientRect();
-      if (domRect.width <= 0 || domRect.height <= 0) return;
-
-      pointerNdc.x = ((e.clientX - domRect.left) / domRect.width) * 2 - 1;
-      pointerNdc.y = -((e.clientY - domRect.top) / domRect.height) * 2 + 1;
-      raycaster.setFromCamera(pointerNdc, camera);
-
-      const hits = raycaster.intersectObjects(dancersGroup.children, true);
-      let hitTrackId: number | null = null;
-      for (const hit of hits) {
-        const tid = hit.object.userData?.trackId;
-        if (typeof tid === "number") {
-          hitTrackId = tid;
-          break;
-        }
-      }
-      onSelectTrackRef.current(hitTrackId);
-    };
-
-    renderer.domElement.addEventListener("pointerdown", onPointerDown);
-    renderer.domElement.addEventListener("pointerup", onPointerUp);
+    const detachPicking = attachPicking(renderer.domElement, camera, dancersGroup, (id) => onSelectTrackRef.current(id));
 
     let visible = width > 1 && height > 1;
     const ro = new ResizeObserver((entries) => {
@@ -251,13 +242,11 @@ export function Stage3D({
         const { width: rawW, height: rawH } = entry.contentRect;
         visible = rawW > 0 && rawH > 0;
         if (!visible) continue;
-        camera.aspect = rawW / rawH;
-        camera.updateProjectionMatrix();
         renderer.setSize(rawW, rawH, false);
+        viewSize.set(rawW, rawH);
+        applyLens(camera, controls, lensRef.current, rawW / rawH);
         const locked = presetLockedRef.current;
-        if (locked && REFIT_PRESETS.includes(locked)) {
-          cameraTweenRef.current = computePresetTween(locked, camera.aspect);
-        }
+        if (locked && REFIT_PRESETS.includes(locked)) frame(locked);
       }
     });
     ro.observe(container);
@@ -285,6 +274,7 @@ export function Stage3D({
 
       if (visible) {
         controls.update();
+        for (const rig of rigsRef.current.values()) if (rig.root.visible) syncLabel(rig, camera);
         renderer.render(scene, camera);
       }
       rafId = requestAnimationFrame(animate);
@@ -298,8 +288,7 @@ export function Stage3D({
       cancelAnimationFrame(rafId);
       ro.disconnect();
       controls.removeEventListener("start", onControlStart);
-      renderer.domElement.removeEventListener("pointerdown", onPointerDown);
-      renderer.domElement.removeEventListener("pointerup", onPointerUp);
+      detachPicking();
       controls.dispose();
 
       disposeGroupResources(stageGroup);
@@ -312,7 +301,7 @@ export function Stage3D({
       trailsGroup.clear();
 
       if (sharedGeos) {
-        disposeMannequinGeometries(sharedGeos.mannequin);
+        sharedGeos.characters.dispose();
         sharedGeos.shadow.dispose();
         sharedGeos.ring.dispose();
         sharedGeos.dropLine.dispose();
@@ -332,7 +321,12 @@ export function Stage3D({
       trailsGroupRef.current = null;
       sharedGeosRef.current = null;
     };
-  }, [computePresetTween]);
+  }, [computePresetTween, frame]);
+
+  useEffect(() => {
+    const locked = presetLockedRef.current;
+    if (locked && REFIT_PRESETS.includes(locked)) frame(locked);
+  }, [doc.frames, frame, mirror]);
 
   useEffect(() => {
     const stageGroup = stageGroupRef.current;
@@ -386,7 +380,7 @@ export function Stage3D({
         !focusMemberId ||
         resolveMemberId(dancer, doc.track_member_map) === focusMemberId ||
         dancer.track_id === selectedTrackId;
-      updateDancerRig(rig, {
+      updateDancerRig(rig, geos, {
         dancer,
         doc,
         poseTime: shown.poseTime,
@@ -465,6 +459,7 @@ export function Stage3D({
       <CameraPresets
         activePreset={activePreset}
         focusMemberId={focusMemberId}
+        hasVideoCamera={doc.video.camera !== undefined}
         onSelectPreset={handleSelectPreset}
       />
 

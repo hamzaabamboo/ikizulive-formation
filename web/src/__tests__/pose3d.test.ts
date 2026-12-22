@@ -1,12 +1,5 @@
 import { describe, expect, it } from "vitest";
 import type { DancerObservation, Keypoint, Vec3 } from "@shared/schema/formation.ts";
-import {
-  createMannequinGeometries,
-  createMannequinRig,
-  disposeMannequinGeometries,
-  disposeMannequinMaterials,
-  updateMannequinRig,
-} from "../lib/mannequin3d";
 import { H36M, buildSkeleton3D, computeJointVisibility } from "../lib/pose3d";
 
 function emptyKeypoints(): Keypoint[] {
@@ -64,32 +57,6 @@ describe("visible-only 3D bones", () => {
     expect(skeleton.jointVisible[H36M.L_HIP]).toBe(false);
     expect(skeleton.jointVisible[H36M.L_ANKLE]).toBe(false);
     expect(skeleton.jointVisible[H36M.R_ELBOW]).toBe(false);
-
-    const geos = createMannequinGeometries();
-    const rig = createMannequinRig(geos, 1);
-    updateMannequinRig(rig, skeleton, "polka", "#fae264", false, false);
-
-    expect(rig.headGroup.visible).toBe(true);
-    expect(rig.torsoMesh.visible).toBe(true);
-    expect(rig.bibMesh.visible).toBe(true);
-    expect(rig.lUpperArm.visible).toBe(true);
-    expect(rig.lForearm.visible).toBe(true);
-
-    expect(rig.pelvisMesh.visible).toBe(false);
-    expect(rig.lThigh.visible).toBe(false);
-    expect(rig.lCalf.visible).toBe(false);
-    expect(rig.lShoe.visible).toBe(false);
-    expect(rig.rThigh.visible).toBe(false);
-    expect(rig.rCalf.visible).toBe(false);
-    expect(rig.rShoe.visible).toBe(false);
-    expect(rig.rUpperArm.visible).toBe(false);
-    expect(rig.rForearm.visible).toBe(false);
-
-    expect(rig.materials.bib.transparent).toBe(false);
-    expect(rig.materials.bib.opacity).toBe(1);
-
-    disposeMannequinMaterials(rig.materials);
-    disposeMannequinGeometries(geos);
   });
 });
 
@@ -205,18 +172,5 @@ describe("occluded dancer uncertainty", () => {
     expect(skeleton.fromPose3D).toBe(true);
     expect(skeleton.jointVisible).toHaveLength(17);
     expect(skeleton.jointVisible.every((v) => !v)).toBe(true);
-
-    const geos = createMannequinGeometries();
-    const rig = createMannequinRig(geos, 1);
-    updateMannequinRig(rig, skeleton, "polka", "#fae264", false, false);
-
-    expect(rig.torsoMesh.visible).toBe(false);
-    expect(rig.pelvisMesh.visible).toBe(false);
-    expect(rig.lThigh.visible).toBe(false);
-    expect(rig.rCalf.visible).toBe(false);
-    expect(rig.headGroup.visible).toBe(false);
-
-    disposeMannequinMaterials(rig.materials);
-    disposeMannequinGeometries(geos);
   });
 });

@@ -10,9 +10,10 @@ import {
 } from "lucide-react";
 import type { OrbitMove } from "../lib/cameraOrbit";
 
-export type CameraPreset = "front" | "iso" | "top" | "focus";
+export type CameraPreset = "video" | "front" | "iso" | "top" | "focus";
 
-const PRESETS: ReadonlyArray<{ id: Exclude<CameraPreset, "focus">; label: string }> = [
+const PRESETS: ReadonlyArray<{ id: Exclude<CameraPreset, "focus">; label: string; title?: string }> = [
+  { id: "video", label: "Video", title: "Same view as the video camera" },
   { id: "front", label: "Front" },
   { id: "iso", label: "Iso" },
   { id: "top", label: "Top" },
@@ -30,19 +31,21 @@ const ORBIT_BUTTONS: ReadonlyArray<{ label: string; icon: typeof ArrowLeft; move
 interface CameraPresetsProps {
   activePreset: CameraPreset;
   focusMemberId: string | null;
+  hasVideoCamera: boolean;
   onSelectPreset: (preset: CameraPreset) => void;
 }
 
-export function CameraPresets({ activePreset, focusMemberId, onSelectPreset }: CameraPresetsProps) {
+export function CameraPresets({ activePreset, focusMemberId, hasVideoCamera, onSelectPreset }: CameraPresetsProps) {
   const FocusIcon = focusMemberId ? Focus : LocateFixed;
   return (
     <div role="group" aria-label="Camera view" className="segment mb-2 self-start">
-      {PRESETS.map((preset) => (
+      {PRESETS.filter(({ id }) => id !== "video" || hasVideoCamera).map((preset) => (
         <button
           key={preset.id}
           type="button"
           onClick={() => onSelectPreset(preset.id)}
           aria-pressed={activePreset === preset.id}
+          title={preset.title}
           className="btn btn-quiet btn-option"
         >
           {preset.label}
