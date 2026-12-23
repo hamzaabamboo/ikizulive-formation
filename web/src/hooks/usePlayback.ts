@@ -60,6 +60,8 @@ export function usePlayback({ audio, docDuration, trim, locked = false }: Playba
   const loopRangeRef = useRef<LoopRange | null>(null);
   loopRangeRef.current = loopMode !== "none" ? loopRange : null;
   const demoRef = useRef({ time: 0, wall: 0 });
+  const isPlayingRef = useRef(false);
+  isPlayingRef.current = isPlaying;
 
   const duration = Math.max(docDuration, mediaDuration, 0.1);
   const trimStart = trim?.[0];
@@ -85,6 +87,9 @@ export function usePlayback({ audio, docDuration, trim, locked = false }: Playba
     clockRef.current = next;
     setPresentedTime(null);
     setClock(next);
+    if (!next || !isPlayingRef.current) return;
+    next.seek(demoRef.current.time);
+    next.play();
   }, []);
 
   useEffect(() => {
