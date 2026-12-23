@@ -88,8 +88,7 @@ const YT_LOADED_SLACK_SEC = 0.05;
 const YT_DROPPED_OUT = 5;
 const YT_REVIVE_AGAIN_MS = 90000;
 const YT_REVIVE_PATIENCE_MS = 6000;
-const YT_STEP_MAX_SEC = 0.75;
-const YT_STEPS_MEAN_PLAYING = 3;
+const YT_BLOCKED_MS = 5000;
 
 let apiPromise: Promise<YTNamespace> | null = null;
 
@@ -151,8 +150,8 @@ export async function createYouTubeClock({
   let superseded: number[] = [];
   let drift = 0;
   let driftWall = performance.now();
-  let lastSeen = startSeconds;
-  let steps = 0;
+  let advertTime = Number.NaN;
+  let advertWall = Infinity;
 
   const accrueDrift = () => {
     const wall = performance.now();
@@ -195,7 +194,7 @@ export async function createYouTubeClock({
 
   const onState = (state: number) => {
     ytState = state;
-    steps = 0;
+    advertWall = performance.now();
     if (wantPaused && (state === YT_STATE_PLAYING || state === YT_STATE_BUFFERING)) {
       if (state === YT_STATE_PLAYING) player?.pauseVideo();
       return;
@@ -206,15 +205,21 @@ export async function createYouTubeClock({
     if (advancing) clearTimeout(giveUp);
     rawWall = performance.now();
     if (state === YT_STATE_ENDED) handlers.onEnded();
+    if (state === YT_STATE_UNSTARTED && !wantPaused) return;
     handlers.onPlayingChange(state === YT_STATE_PLAYING || state === YT_STATE_BUFFERING);
   };
 
-  const noticeUnreportedPlay = (raw: number) => {
-    const step = raw - lastSeen;
-    lastSeen = raw;
-    if (wantPaused || advancing || step === 0) return;
-    steps = step > 0 && step < YT_STEP_MAX_SEC ? steps + 1 : 0;
-    if (steps >= YT_STEPS_MEAN_PLAYING) onState(YT_STATE_PLAYING);
+  const awaitingFootage = (raw: number): boolean => {
+    if (wantPaused || ytState !== YT_STATE_UNSTARTED) return false;
+    const wall = performance.now();
+    if (raw !== advertTime) {
+      advertTime = raw;
+      advertWall = wall;
+    } else if (wall - advertWall > YT_BLOCKED_MS) {
+      advertWall = Infinity;
+      handlers.onPlayingChange(false);
+    }
+    return true;
   };
 
   const ready = new Promise<void>((resolve, reject) => {
@@ -274,7 +279,7 @@ export async function createYouTubeClock({
 
   const now = () => {
     const raw = p.getCurrentTime();
-    noticeUnreportedPlay(raw);
+    if (awaitingFootage(raw)) return seekTarget ?? rawValue;
     const wall = performance.now();
     if (seekPending(raw)) return seekTarget as number;
     if (raw !== rawValue) {
@@ -286,7 +291,7 @@ export async function createYouTubeClock({
   };
 
   const stalled = () => {
-    if (!shown) return true;
+    if (!shown || (ytState === YT_STATE_UNSTARTED && !wantPaused)) return true;
     if (ytState === YT_STATE_BUFFERING) return true;
     if (seekPending(p.getCurrentTime())) return true;
     const total = p.getDuration();

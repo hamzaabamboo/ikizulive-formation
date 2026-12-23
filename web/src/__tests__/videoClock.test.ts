@@ -104,33 +104,36 @@ describe("YouTube drop-outs", () => {
     expect(onError).toHaveBeenCalledTimes(1);
   });
 
-  it("notices a video that plays although YouTube never said so", async () => {
+  it("holds the song while an advert runs and starts with the footage", async () => {
     const { clock, onPlayingChange, player } = await open();
     player.playVideo = () => player.events.onStateChange({ data: -1 });
+    clock.seek(1);
     clock.play();
-    expect(onPlayingChange).toHaveBeenLastCalledWith(false);
-    for (const t of [0.25, 0.5, 0.75]) {
+    for (const t of [0.5, 1, 1.5, 2, 14.8]) {
       player.time = t;
-      clock.now();
+      expect(clock.now()).toBe(1);
+      expect(clock.stalled()).toBe(true);
     }
-    expect(onPlayingChange).toHaveBeenLastCalledWith(true);
+    expect(onPlayingChange).not.toHaveBeenCalledWith(false);
+    player.time = 1;
+    player.events.onStateChange({ data: 1 });
     expect(clock.stalled()).toBe(false);
+    expect(clock.now()).toBeCloseTo(1, 1);
   });
 
-  it("does not take a jump or a paused video for playing", async () => {
+  it("goes back to paused when the browser blocks the start", async () => {
+    vi.useFakeTimers();
     const { clock, onPlayingChange, player } = await open();
     player.playVideo = () => player.events.onStateChange({ data: -1 });
     clock.play();
-    for (const t of [20, 60, 5, 90]) {
-      player.time = t;
-      clock.now();
-    }
-    clock.pause();
-    for (const t of [90.2, 90.4, 90.6, 90.8]) {
-      player.time = t;
-      clock.now();
-    }
-    expect(onPlayingChange).not.toHaveBeenCalledWith(true);
+    clock.now();
+    vi.advanceTimersByTime(4000);
+    clock.now();
+    expect(onPlayingChange).not.toHaveBeenCalledWith(false);
+    vi.advanceTimersByTime(2000);
+    clock.now();
+    expect(onPlayingChange).toHaveBeenLastCalledWith(false);
+    vi.useRealTimers();
   });
 
   it("reports videos that cannot be embedded at once", async () => {
