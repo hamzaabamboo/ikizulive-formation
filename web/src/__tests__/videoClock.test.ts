@@ -41,14 +41,15 @@ class FakePlayer {
 
 async function open() {
   const onError = vi.fn();
+  const onPlayingChange = vi.fn();
   const clock = await createYouTubeClock({
     container: { replaceChildren() {} } as unknown as HTMLElement,
     videoId: "song",
     width: 1,
     height: 1,
-    handlers: { onPlayingChange() {}, onEnded() {}, onDuration() {}, onError },
+    handlers: { onPlayingChange, onEnded() {}, onDuration() {}, onError },
   });
-  return { clock, onError, player: FakePlayer.last };
+  return { clock, onError, onPlayingChange, player: FakePlayer.last };
 }
 
 describe("YouTube drop-outs", () => {
@@ -101,6 +102,35 @@ describe("YouTube drop-outs", () => {
     expect(onError).not.toHaveBeenCalled();
     player.events.onError({ data: 5 });
     expect(onError).toHaveBeenCalledTimes(1);
+  });
+
+  it("notices a video that plays although YouTube never said so", async () => {
+    const { clock, onPlayingChange, player } = await open();
+    player.playVideo = () => player.events.onStateChange({ data: -1 });
+    clock.play();
+    expect(onPlayingChange).toHaveBeenLastCalledWith(false);
+    for (const t of [0.25, 0.5, 0.75]) {
+      player.time = t;
+      clock.now();
+    }
+    expect(onPlayingChange).toHaveBeenLastCalledWith(true);
+    expect(clock.stalled()).toBe(false);
+  });
+
+  it("does not take a jump or a paused video for playing", async () => {
+    const { clock, onPlayingChange, player } = await open();
+    player.playVideo = () => player.events.onStateChange({ data: -1 });
+    clock.play();
+    for (const t of [20, 60, 5, 90]) {
+      player.time = t;
+      clock.now();
+    }
+    clock.pause();
+    for (const t of [90.2, 90.4, 90.6, 90.8]) {
+      player.time = t;
+      clock.now();
+    }
+    expect(onPlayingChange).not.toHaveBeenCalledWith(true);
   });
 
   it("reports videos that cannot be embedded at once", async () => {
