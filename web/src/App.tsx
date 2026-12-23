@@ -351,16 +351,18 @@ export function App() {
             }
             members={members}
             footer={
-              <TrackAssignBar
-                loading={source.loading}
-                doc={doc}
-                roster={roster}
-                trackIds={trackIds}
-                activeTrackIds={dancers.map((d) => d.track_id)}
-                selectedTrackId={selectedTrackId}
-                onSelectTrack={setSelectedTrackId}
-                onAssignMember={source.assignTrack}
-              />
+              source.origin === "local" && (
+                <TrackAssignBar
+                  loading={source.loading}
+                  doc={doc}
+                  roster={roster}
+                  trackIds={trackIds}
+                  activeTrackIds={dancers.map((d) => d.track_id)}
+                  selectedTrackId={selectedTrackId}
+                  onSelectTrack={setSelectedTrackId}
+                  onAssignMember={source.assignTrack}
+                />
+              )
             }
           />
         </div>
