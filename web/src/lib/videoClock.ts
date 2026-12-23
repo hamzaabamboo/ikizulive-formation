@@ -159,6 +159,16 @@ export async function createYouTubeClock({
     driftWall = wall;
   };
 
+  const stopWaiting = () => {
+    clearTimeout(giveUp);
+    giveUp = undefined;
+  };
+
+  const waitForFootage = () => {
+    stopWaiting();
+    giveUp = setTimeout(() => fail(YT_DROPPED_OUT), YT_REVIVE_PATIENCE_MS);
+  };
+
   const revive = (): boolean => {
     if (!player || !shown) return false;
     const wall = performance.now();
@@ -174,14 +184,14 @@ export async function createYouTubeClock({
     if (wantPaused) player.cueVideoById(video);
     else {
       player.loadVideoById(video);
-      giveUp = setTimeout(() => fail(YT_DROPPED_OUT), YT_REVIVE_PATIENCE_MS);
+      waitForFootage();
     }
     player.setPlaybackRate(rate);
     return true;
   };
 
   const fail = (code: number): string => {
-    clearTimeout(giveUp);
+    stopWaiting();
     advancing = false;
     wantPaused = true;
     seekTarget = null;
@@ -202,7 +212,7 @@ export async function createYouTubeClock({
     accrueDrift();
     advancing = state === YT_STATE_PLAYING;
     shown ||= advancing;
-    if (advancing) clearTimeout(giveUp);
+    if (advancing) stopWaiting();
     rawWall = performance.now();
     if (state === YT_STATE_ENDED) handlers.onEnded();
     if (state === YT_STATE_UNSTARTED && !wantPaused) return;
@@ -210,12 +220,13 @@ export async function createYouTubeClock({
   };
 
   const awaitingFootage = (raw: number): boolean => {
-    if (wantPaused || ytState !== YT_STATE_UNSTARTED) return false;
+    if (ytState !== YT_STATE_UNSTARTED) return false;
     const wall = performance.now();
     if (raw !== advertTime) {
       advertTime = raw;
       advertWall = wall;
-    } else if (wall - advertWall > YT_BLOCKED_MS) {
+      if (giveUp !== undefined) waitForFootage();
+    } else if (!wantPaused && wall - advertWall > YT_BLOCKED_MS) {
       advertWall = Infinity;
       handlers.onPlayingChange(false);
     }
@@ -291,7 +302,7 @@ export async function createYouTubeClock({
   };
 
   const stalled = () => {
-    if (!shown || (ytState === YT_STATE_UNSTARTED && !wantPaused)) return true;
+    if (!shown || ytState === YT_STATE_UNSTARTED) return true;
     if (ytState === YT_STATE_BUFFERING) return true;
     if (seekPending(p.getCurrentTime())) return true;
     const total = p.getDuration();
@@ -332,7 +343,7 @@ export async function createYouTubeClock({
     setVolume: (volume) => send(() => p.setVolume(Math.round(volume * 100))),
     setMuted: (muted) => send(() => (muted ? p.mute() : p.unMute())),
     destroy: () => {
-      clearTimeout(giveUp);
+      stopWaiting();
       send(() => p.destroy());
       destroyed = true;
     },

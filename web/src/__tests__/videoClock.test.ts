@@ -121,6 +121,24 @@ describe("YouTube drop-outs", () => {
     expect(clock.now()).toBeCloseTo(1, 1);
   });
 
+  it("lets an advert after a cut finish before it gives up", async () => {
+    vi.useFakeTimers();
+    const { clock, onError, player } = await open();
+    clock.play();
+    player.time = 47;
+    clock.now();
+    player.events.onError({ data: 5 });
+    for (let t = 0.25; t < 20; t += 0.25) {
+      player.time = t;
+      expect(clock.now()).toBeCloseTo(47);
+      vi.advanceTimersByTime(250);
+    }
+    expect(onError).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(7000);
+    expect(onError).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+
   it("goes back to paused when the browser blocks the start", async () => {
     vi.useFakeTimers();
     const { clock, onPlayingChange, player } = await open();
