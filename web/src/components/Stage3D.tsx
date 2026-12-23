@@ -476,7 +476,7 @@ export function Stage3D({
           role="group"
           aria-label="3D stage. Arrow keys orbit, plus and minus zoom."
           onKeyDown={handleOrbitKey}
-          className="relative h-full touch-none cursor-grab overflow-hidden rounded-lg border border-line bg-ink -outline-offset-2 active:cursor-grabbing"
+          className="stage-frame relative h-full touch-none cursor-grab overflow-hidden rounded-lg border border-line bg-ink -outline-offset-2 active:cursor-grabbing"
         />
         <OrbitButtons onOrbit={orbit} />
       </div>

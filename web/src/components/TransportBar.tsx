@@ -154,7 +154,7 @@ export function TransportBar({
           </button>
         </div>
 
-        <div className={`${moreOpen ? "flex" : "hidden"} items-center gap-2 sm:ml-auto sm:flex`}>
+        <div className={`transport-sound ${moreOpen ? "flex" : "hidden"} items-center gap-2 sm:ml-auto sm:flex`}>
           <button
             type="button"
             onClick={onToggleMetronome}
@@ -189,7 +189,7 @@ export function TransportBar({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="transport-tools flex flex-wrap items-center gap-2" data-more={moreOpen || undefined}>
           <div role="group" aria-label="Loop one bar" className="segment">
             <button
               type="button"

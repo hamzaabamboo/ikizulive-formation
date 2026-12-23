@@ -347,7 +347,7 @@ export function StageRadar({
 
   return (
     <section className={`flex min-h-0 flex-col ${className}`}>
-      <div ref={containerRef} className="relative min-h-0 flex-1 overflow-hidden rounded-lg border border-line bg-floor">
+      <div ref={containerRef} className="stage-frame relative min-h-0 flex-1 overflow-hidden rounded-lg border border-line bg-floor">
         <canvas
           ref={canvasRef}
           onClick={handleClick}

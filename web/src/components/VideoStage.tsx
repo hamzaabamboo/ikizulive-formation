@@ -1,5 +1,5 @@
-import { useEffect, useRef } from "react";
-import { Eye, EyeOff, Upload } from "lucide-react";
+import { useEffect, useRef, type ReactNode } from "react";
+import { Upload } from "lucide-react";
 import type { DancerObservation, FormationDocument, Member } from "@shared/schema/formation.ts";
 import type { VideoSource } from "../hooks/useFormationSource";
 import {
@@ -34,10 +34,10 @@ interface VideoStageProps {
   clockHandlers: Omit<VideoClockHandlers, "onError">;
   onClock: (clock: VideoClock | null) => void;
   onError: (message: string) => void;
-  onToggleOverlay: () => void;
   onTogglePlay: () => void;
   onSelectTrack: (trackId: number | null) => void;
-  onPickVideoFile: () => void;
+  onPickVideoFile?: () => void;
+  tools?: ReactNode;
 }
 
 export function VideoStage({
@@ -56,10 +56,10 @@ export function VideoStage({
   clockHandlers,
   onClock,
   onError,
-  onToggleOverlay,
   onTogglePlay,
   onSelectTrack,
   onPickVideoFile,
+  tools,
 }: VideoStageProps) {
   const boxRef = useRef<HTMLDivElement | null>(null);
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -248,7 +248,7 @@ export function VideoStage({
               ? "Loading song"
               : "No video loaded. Stage views run on the demo clock. Load an .mp4 to see the footage."}
           </p>
-          {!loading && (
+          {!loading && onPickVideoFile && (
             <button type="button" onClick={onPickVideoFile} className="btn btn-secondary">
               <Upload className="h-4 w-4" aria-hidden="true" />
               Load .mp4
@@ -269,18 +269,7 @@ export function VideoStage({
         }`}
       />
 
-      {source.kind !== "none" && (
-        <button
-          type="button"
-          onClick={onToggleOverlay}
-          aria-pressed={showOverlay}
-          aria-label="Overlay"
-          className="btn btn-plate absolute right-2 top-2 min-w-11 px-0 @sm:px-3"
-        >
-          {showOverlay ? <Eye className="h-4 w-4" aria-hidden="true" /> : <EyeOff className="h-4 w-4" aria-hidden="true" />}
-          <span className="hidden @sm:inline">Overlay</span>
-        </button>
-      )}
+      {source.kind !== "none" && tools}
     </div>
   );
 }

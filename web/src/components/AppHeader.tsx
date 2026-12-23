@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, Download, FileJson, FlaskConical, FolderOpen, Upload } from "lucide-react";
+import { ChevronDown, Download, FileJson, FlaskConical, FolderOpen, Grid2x2, Upload } from "lucide-react";
 import { parseSongTitle, type SongManifestEntry } from "../lib/songLoader";
 
 interface AppHeaderProps {
@@ -12,6 +12,7 @@ interface AppHeaderProps {
   onLoadJson: () => void;
   onDemo: () => void;
   onDownload: () => void;
+  onSplitView: () => void;
 }
 
 export function AppHeader({
@@ -24,6 +25,7 @@ export function AppHeader({
   onLoadJson,
   onDemo,
   onDownload,
+  onSplitView,
 }: AppHeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -80,6 +82,11 @@ export function AppHeader({
         </div>
         {subtitle && <span className="truncate text-xs text-mute max-sm:pb-1">{subtitle}</span>}
       </div>
+
+      <button type="button" onClick={onSplitView} aria-label="Split view" className="btn btn-quiet shrink-0 max-sm:px-0">
+        <Grid2x2 className="h-4 w-4" aria-hidden="true" />
+        <span className="max-sm:hidden">Split view</span>
+      </button>
 
       <div ref={menuRef} className="relative shrink-0">
         <button

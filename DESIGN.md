@@ -10,7 +10,7 @@ Dial: ENERGY 1 / RHYTHM 2 / MOTION 1
 
 - ENERGY 1. The footage is the content, so the chrome stays quiet. Nothing in the UI competes with the video for attention.
 - RHYTHM 2. The player column (video, timeline, transport) and the analysis column (tabs, member chips, tracks) differ in density and shape on purpose. Within each column, controls repeat one grammar.
-- MOTION 1. Only the playhead and the video move on their own. UI motion is limited to 120 ms colour and border transitions on hover, press and selection, the 150 ms mirror flip on the video, and the 3D camera tween. In 3D, long hair follows the dancer with a light spring; it moves only when the song does. `prefers-reduced-motion: reduce` removes the transitions, snaps the camera tween and turns off orbit damping. No loops, no entrance animation.
+- MOTION 1. Only the playhead and the video move on their own. UI motion is limited to 120 ms colour and border transitions on hover, press and selection, the 150 ms mirror flip on the video, the 150 ms fade of the big screen controls, and the 3D camera tween. In 3D, long hair follows the dancer with a light spring; it moves only when the song does. `prefers-reduced-motion: reduce` removes the transitions, snaps the camera tween and turns off orbit damping. No loops, no entrance animation.
 
 ## Focal point and layout
 
@@ -22,7 +22,14 @@ Dial: ENERGY 1 / RHYTHM 2 / MOTION 1
   - Shell (900px wide and 560px tall or more): fixed viewport, no page scroll, and the window is always filled (`.viewer-grid`). The video gets the largest 16:9 size that leaves room for the timeline and controls. Width the video cannot use goes to the side panel, from `clamp(18rem, 27vw, 30rem)` up to 48% of the window. Height it cannot use goes to the waveform, from 44px to about 230px. Past those limits (nearly square or ultrawide windows) black bars surround the video.
   - The shell video box is 16:9 at every height through a size container (`100cqh * 16 / 9`).
   - On windows with height to spare (1200px wide and 740px tall or more, up to 2:1, or 1600px wide and 880px tall or more, up to 11:5) the timeline and controls run under both columns, so the side panel stays close to the height of its map. On short windows they sit under the video only, so the side panel keeps its full height. Reason: spare height under the page or inside the map panel read as unfinished.
-- Overlay toggle: labelled when the video box is 384px wide or more, icon only (with `aria-label="Overlay"`) below that, measured on the video box with a container query.
+- Overlay toggle and Big screen, side by side on the video: labelled when the video box is 384px wide or more, icon only (with an `aria-label`) below that, measured on the video box with a container query.
+- Big screen fills the window with one view, or with four (Split). It opens from the video, from the end of the tab row (for the open tab) and from Split view in the header, and uses the browser's full screen when that is allowed. Reason: the map and the 3D stage are too small in the side panel to watch from across a rehearsal room.
+  - Formation and 3D keep the dance video in the bottom right corner without its overlay. Reason: the footage is the reference, and labels are unreadable at that size.
+  - Split shows Video, Formation, 3D and Member Cam in a 2 by 2 grid, or as four rows in portrait. Each tile is named in its corner. Member Cam follows the picked member, or the first of the roster when nobody is picked, so the other tiles stay in full colour.
+  - The view switch, member chips, Exit, timeline and transport lie over the views and leave after 3 seconds without input, playing or paused. Any movement, key or tap brings them back; the first tap on a touch screen does only that. They stay while the keyboard focus is on them. Reason: they would hide the front row of the stage.
+  - Phones keep the timeline and Play, with the other controls behind More. In landscape the section names, metronome and volume leave the bar. Reason: the full bar covered over half of the screen.
+  - Escape clears a picked dancer first and then closes. In the browser's full screen the browser takes Escape and closes at once.
+- The video player never moves in the page, it is only resized. Reason: moving a YouTube frame reloads it. The Member Cam tile is a second, muted player that follows the first (`lib/followClock.ts`): it jumps when it is more than 0.75 s away and otherwise plays slightly faster or slower until it is in step.
 - Loading: the header shows the manifest song title and the picker selects it at once; the timeline is a neutral skeleton, the info line reads "Loading song", Play, Space and Loop section are disabled, and the track panel header is disabled. Reason: demo data must never read as the song.
 - Track assignment is a popover anchored above its header, over the side panel, so the active view keeps its height. It opens only from that header, one step at a time: pick a track, then pick a member. Selecting a dancer names the track in the header and does not open it. Reason: selecting is an everyday action and mapping is a rare correction, and the dialog covered the map. The track list shows four whole rows and then scrolls. Escape and Close return focus to the header. This is the second floating layer, with the same border and shadow as the Files menu.
 
@@ -79,13 +86,13 @@ Lucide, kept as a deliberate choice: one 16px stroke weight matches the 1px cont
 - Files and export: FolderOpen. Demo: FlaskConical. Load: Upload. Download: Download. Load .json: FileJson.
 - Loop 8 and Loop section are text only. Previous and next bar: ChevronLeft and ChevronRight.
 - More controls: SlidersHorizontal. Mirror: FlipHorizontal2. Volume: Volume1, Volume2, VolumeX.
-- Overlay: Eye and EyeOff. 3D focus: Focus when a member is focused, LocateFixed for centre stage.
+- Overlay: Eye and EyeOff. Big screen: Maximize, and Minimize for Exit. Split view: Grid2x2. 3D focus: Focus when a member is focused, LocateFixed for centre stage.
 - Camera orbit: arrows; zoom: ZoomIn and ZoomOut. Track panel: ChevronDown, X.
 - Every icon is `aria-hidden`; the control carries a visible label or an `aria-label`.
 
 ## Blur, shadow, glow (finding 14)
 
-- Blur: one element, the Overlay toggle on the video (`.btn-plate`). Reason: it sits on live footage of unknown brightness and needs a legible plate. Nothing else blurs.
+- Blur: one place, the two buttons on the video (`.btn-plate`). Reason: they sit on live footage of unknown brightness and need a legible plate. Nothing else blurs.
 - Shadow: two elements, the Files menu and the track assignment popover (`shadow-xl`). Reason: they are the only floating layers above content, so they are the only things that are elevated. Everything else is flat.
 - Glow: none. Selection uses a border and a soft fill.
 

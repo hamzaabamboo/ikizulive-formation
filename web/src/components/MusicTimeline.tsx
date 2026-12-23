@@ -206,8 +206,8 @@ export function MusicTimeline({
           aria-label="Song sections"
           className={
             flowStrip
-              ? "no-scrollbar flex w-full gap-1 overflow-x-auto border-b border-ink p-1"
-              : "relative flex h-7 w-full shrink-0 border-b border-ink"
+              ? "section-strip no-scrollbar flex w-full gap-1 overflow-x-auto border-b border-ink p-1"
+              : "section-strip relative flex h-7 w-full shrink-0 border-b border-ink"
           }
         >
           {segments.map(({ seg, sec }, idx) => {

@@ -38,7 +38,7 @@ interface CameraPresetsProps {
 export function CameraPresets({ activePreset, focusMemberId, hasVideoCamera, onSelectPreset }: CameraPresetsProps) {
   const FocusIcon = focusMemberId ? Focus : LocateFixed;
   return (
-    <div role="group" aria-label="Camera view" className="segment mb-2 self-start">
+    <div role="group" aria-label="Camera view" className="stage-presets segment mb-2 self-start">
       {PRESETS.filter(({ id }) => id !== "video" || hasVideoCamera).map((preset) => (
         <button
           key={preset.id}
@@ -69,7 +69,7 @@ export function CameraPresets({ activePreset, focusMemberId, hasVideoCamera, onS
 
 export function OrbitButtons({ onOrbit }: { onOrbit: (move: OrbitMove) => void }) {
   return (
-    <div role="group" aria-label="Camera orbit" className="absolute bottom-1 right-1 hidden items-center fine:flex">
+    <div role="group" aria-label="Camera orbit" className="stage-orbit absolute bottom-1 right-1 hidden items-center fine:flex">
       {ORBIT_BUTTONS.map(({ label, icon: Icon, move }) => (
         <button
           key={label}
